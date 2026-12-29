@@ -94,15 +94,85 @@ function vessel(size,cargo){
  add(white,0,6.5,7,.23,3,.23);add(warmPane,0,8,7,.4,.4,.4)
  if(cargo)for(let i=0;i<6;i++)add([0x975139,0x486d82,0xa7864a][i%3],i%2?1.34:-1.34,3,-7+floor(i/2)*4,2.5,2.6,3.8)
  else add(white,0,4.4,-3,.18,9,.18)
+ for(let k of [-1,1]){
+  add(k>0?lamp:redMark,2.61*k,5.31,7,.23,.24,.23)
+  add(white,k*2.73,2.18,-.5,.06,.08,16)
+  for(let j=0;j<9;j++)add(white,k*2.73,1.99,-8+j*1.95,.07,.47,.07)
+ }
+ if(cargo){
+  add(0x91372a,1.47,5.85,8,.9,1.61,1.16);add(black,1.47,6.75,8,1,.29,1.28)
+  add(white,0,7.38,7,2.6,.13,.26)
+ }else{
+  add(white,0,2.64,1,4.7,1.82,6.2);add(deepBlue,0,3.62,1,4.8,.72,6.3)
+  add(white,0,4.08,1,5,.2,6.5)
+ }
  finish();g.scale.setScalar(size);return g
 }
-const fleet=[vessel(2.65,true),vessel(1.1,false),vessel(.86,false)]
+const fleet=[vessel(2.65,true),vessel(1.1,false),vessel(.86,false),vessel(2.02,true),vessel(1.36,false),vessel(2.35,true)]
 for(let i=0;i<6;i++){
  let boat=vessel(.62,false);boat.position.set(-38-(i%3)*18,0,i<3?-72:34);harbor.add(boat)
 }
-for(let ship of fleet)for(let side of [-1,1]){
- let wake=mesh(ship,new T.PlaneGeometry(2.3,35),new T.MeshBasicMaterial({color:0xbbeeff,transparent:true,opacity:.38,depthWrite:false,side:T.DoubleSide}),side*5.3,.22,24)
- wake.rotation.set(-PI/2,0,side*.21)
+// Sample closed lanes at equal arc lengths, so ships hold speed through bends.
+const lanes=[
+ [517,-419,68,908,6,1.32],[0,1260,595,122,8,.72],[-110,620,75,300,5,2.2],
+ [296,-690,72,566,7,1.36],[285,680,143,181,6,3.48],[1300,610,222,320,7,4.1]
+].map(([cx,cz,rx,rz,kn,initial])=>{
+ let points=[],length=0
+ for(let i=0;i<=512;i++){
+  let angle=initial+i*PI/256,point=V(cx+rx*cos(angle),0,cz+rz*sin(angle))
+  if(i)length+=point.distanceTo(points[i-1].point)
+  points.push({point,length})
+ }
+ return (seconds,back=0)=>{
+  let d=((seconds*kn-back)%length+length)%length,lo=0,hi=512
+  while(hi-lo>1){let m=(hi+lo)>>1;if(points[m].length<d)lo=m;else hi=m}
+  let a=points[lo],b=points[hi]
+  return a.point.clone().lerp(b.point,(d-a.length)/(b.length-a.length))
+ }
+})
+const wakeMaterial=new T.ShaderMaterial({transparent:true,side:T.DoubleSide,depthWrite:false,uniforms:U,
+ vertexShader:waveSource+`
+ varying vec2 st;varying vec3 p;
+ void main(){
+ st=uv;p=position;
+ p.y=.18+swell(p.xz).x*(.28+.026*windSpeed+.31*cloud)*(1.-smoothstep(600.,1800.,distance(p.xz,cameraPosition.xz)));
+ gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
+ }`,
+ fragmentShader:common+`
+ varying vec2 st;
+ void main(){
+ float along=1.-st.y;
+ float x=abs(st.x*2.-1.);
+ float streak=texture2D(vapor,vec2(st.x*1.4,along*.8-tm*.085)).r;
+ float bubbles=texture2D(vapor,p.xz*.057+tm*.024).r;
+ float crest=exp(-abs(x-.68-.19*(streak-.5))*14.);
+ float churn=exp(-x*4.)*smoothstep(.18,.42,along);
+ float opacity=(crest+churn)*smoothstep(.14,.79,.64*streak+.61*bubbles)*smoothstep(0.,.09,along)*(1.-smoothstep(.4,1.,along));
+ vec3 ray=p-cameraPosition;
+ gl_FragColor=vec4(clouds(haze(vec3(.79,.93,.95)*(.24+.76*day),ray),ray),opacity*exp(-length(ray)*fog));
+ }`})
+const wakes=fleet.map(ship=>{
+ let strip=new T.PlaneGeometry(1,1,6,44)
+ let wake=new T.Mesh(strip,wakeMaterial)
+ wake.frustumCulled=false;wake.renderOrder=4;scene.add(wake)
+ return strip.attributes.position
+})
+function cruiseShips(){
+ fleet.forEach((g,i)=>{
+  let sample=lanes[i],scale=g.scale.x,center=sample(t),direction=sample(t,-1).sub(sample(t,1)).normalize()
+  g.position.copy(center);g.position.y=.25*sin(t*1.46+i)
+  g.rotation.set(.021*sin(t*1.61+i),Math.atan2(-direction.x,-direction.z),.036*cos(t*1.13+i),'YXZ')
+  let strip=wakes[i]
+  for(let row=0;row<=44;row++){
+   let f=row/44,back=(f*55-12)*scale
+   let p=sample(t,back),d=sample(t,back-1).sub(sample(t,back+1)).normalize()
+   for(let j=0;j<=6;j++){
+    let offset=(j/3-1)*(1.4+f*16)*scale
+    strip.setXYZ(row*7+j,p.x+d.z*offset,0,p.z-d.x*offset)
+   }
+  }
+  strip.needsUpdate=true
+ })
 }
 let towerLast=-100,arrivalSent=false,trafficSent=false
 function silenceTower(){
@@ -131,12 +201,7 @@ function coastalActivity(){
  radarBar.rotation.y=t*1.8
  traffic.position.set(1030*cos(a+.66),305+26*sin(a),-760+1220*sin(a+.66))
  traffic.rotation.set(0,Math.atan2(1030*sin(a+.66),-1220*cos(a+.66)),.21,'YXZ')
- let tracks=[[517,-419,68,908,.009],[0,1260,595,122,.018],[-110,620,75,300,.023]]
- fleet.forEach((g,i)=>{
- let [x,z,w,l,s]=tracks[i],r=s*t+[1.32,.72,2.2][i]
- g.position.set(x+w*cos(r),.24*sin(t*1.46+i),z+l*sin(r))
- g.rotation.set(.021*sin(t*1.61+i),Math.atan2(w*sin(r),-l*cos(r)),.036*cos(t*1.13+i),'YXZ')
- })
+ cruiseShips()
  if(!playing)return
  if(t<towerLast){arrivalSent=trafficSent=false;towerLast=-100}
  if(t-towerLast>6)$('towerCall').textContent=''

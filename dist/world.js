@@ -79,55 +79,108 @@ vec3 horizon(){return mix(vec3(.108,.17,.274),mix(vec3(.70,.84,.96),vec3(1.,.63,
 vec3 lightColor(){return mix(vec3(1.),vec3(1.15,.82,.59),dusk);}
 vec3 haze(vec3 c,vec3 ray){float f=1.-exp(-length(ray)*fog);float g=max(0.,dot(normalize(ray),sun));return mix(c,horizon()+vec3(.32,.19,.08)*pow(g,8.)*day,f);}
 vec2 drift(){return vec2(2.2+windSpeed*.51,1.4)*tm;}
-float weatherMap(vec2 q){return texture2D(vapor,(q-drift())*.000135).r;}
+float weatherMap(vec2 q){return texture2D(vapor,(q-drift())*.000106).r;}
 float cloudShadow(vec3 x){
 float altitude=base+110.-x.y;
 vec2 q=x.xz+sun.xz*max(0.,altitude)/max(.32,sun.y);
 return 1.-.29*day*smoothstep(.62-cloud*.22,.81-cloud*.19,weatherMap(q))*smoothstep(0.,105.,altitude);}
-float density(vec3 q,float h){
-float field=weatherMap(q.xz+vec2(92.,-42.)*h);
-float fine=texture2D(vapor,(q.xz-drift()*.85+q.y*vec2(.53,.92))*.00055).r;
-float bias=.665-.307*cloud+.23*pow(abs(h-.42)*1.66,2.);
-return smoothstep(bias-.06,bias+.105,field+.52*(fine-.5))*smoothstep(.0,.14,h)*(1.-smoothstep(.63,1.,h));}
+`
+// Periodic cellular volumes. Bake rounded lobes and finer billows once, then
+// let the GPU interpolate them continuously in all three spatial dimensions.
+function bakeCumulus(){
+ const size=80,voxels=size**3,bytes=new Uint8Array(voxels*2)
+ let state=2317
+ const rng=()=>((state=state*16807%2147483647)/2147483647)
+ for(let c=0;c<2;c++){
+  let cells=c?10:5,span=size/cells
+  for(let z=0;z<cells;z++)for(let y=0;y<cells;y++)for(let x=0;x<cells;x++){
+   let cx=(x+.09+.82*rng())*span,cy=(y+.09+.82*rng())*span,cz=(z+.09+.82*rng())*span
+   for(let k=floor(cz-span);k<=cz+span;k++)for(let j=floor(cy-span);j<=cy+span;j++){
+    let d=(k-cz)**2+(j-cy)**2
+    if(d>=span**2)continue
+    let baseIndex=(((k+size)%size)*size+(j+size)%size)*size
+    for(let i=floor(cx-span);i<=cx+span;i++){
+     let idx=(baseIndex+(i+size)%size)*2+c
+     let weight=1-(d+(i-cx)**2)/(span*span)
+     if(weight>0)bytes[idx]=Math.max(bytes[idx],255*weight*weight)
+    }
+   }
+  }
+ }
+ let map=new T.Data3DTexture(bytes,size,size,size)
+ map.format=T.RGFormat;map.minFilter=map.magFilter=T.LinearFilter
+ map.wrapS=map.wrapT=map.wrapR=T.RepeatWrapping;map.needsUpdate=true
+ return map
+}
+const cumulusSource=renderer.capabilities.isWebGL2?`
+uniform highp sampler3D billows;
+vec2 puff(vec3 position3){return texture(billows,position3).rg;}
+`:`
+vec2 puff(vec3 v){return vec2(texture2D(vapor,v.xz+v.y*.44).r,texture2D(vapor,v.xy-v.z*.35).r);}
 `
 const cloudTarget=new T.WebGLRenderTarget(400,250,{depthBuffer:false})
 const skyPass=new T.Scene(),screenSize=new T.Vector2()
 U.screen={value:screenSize};U.bankMap={value:cloudTarget.texture}
 const cloudQuad=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
-uniforms:{...U,bankMap:{value:null},unproject:{value:cam.projectionMatrixInverse},basis:{value:cam.matrixWorld}},
+uniforms:{...U,samplesN:{value:44},billows:{value:renderer.capabilities.isWebGL2?bakeCumulus():null},bankMap:{value:null},unproject:{value:cam.projectionMatrixInverse},basis:{value:cam.matrixWorld}},
 vertexShader:`uniform mat4 unproject,basis;varying vec3 p;
 void main(){gl_Position=vec4(position.xy,0.,1.);
 p=mat3(basis)*(unproject*vec4(position.xy,1.,1.)).xyz;}`,
-fragmentShader:commonSource+`vec4 march(vec3 ray){
-float len=length(ray);vec3 d=ray/len;
-float y=abs(d.y)<.0001?.0001:d.y,deep=225.+cloud*160.;
-float a=(base-cameraPosition.y)/y,b=a+deep/y;
-float nearD=max(0.,min(a,b)),farD=min(min(len,6400.),max(a,b));
-if(farD<=nearD)return vec4(0.);
-float stride=(farD-nearD)/30.;
-float jitter=n(mod(gl_FragCoord.xy,256.));
-float transmission=1.;vec3 rgb=vec3(0.);
-float phase=pow(max(dot(d,sun),0.),6.);
-vec3 warm=lightColor();
-for(int i=0;i<30;i++){
-float dist=nearD+(float(i)+.35+.30*jitter)*stride;
-vec3 q=cameraPosition+d*dist;float h=clamp((q.y-base)/deep,0.,1.);
-float rho=density(q,h);
-if(rho>.007){
-float optical=1.-exp(-rho*min(stride,145.)*.018);
-float lit=clamp(.43+.72*h-.50*weatherMap(q.xz+sun.xz*102.+vec2(92.,-42.)*h)+.34*(1.-rho),0.,1.);
-vec3 color=mix(vec3(.29,.375,.5),vec3(1.08,1.08,1.06)*warm,lit)+phase*vec3(.42,.32,.23)*(1.-rho*.63);
-color=mix(color*(.117+.91*day),horizon(),1.-exp(-dist*.00016));
-rgb+=color*optical*transmission;transmission*=1.-optical;
-if(transmission<.015)break;
-}}
-return vec4(rgb,1.-transmission);}
-
+fragmentShader:commonSource+cumulusSource+`uniform float samplesN;
+float body(vec3 q,float h,float rangeM){
+ vec3 local=vec3(q.xz-drift(),q.y).xzy;
+ float field=texture2D(vapor,(local.xz+vec2(54.,-29.)*h)*.000106).r;
+ float cover=field+.275*cloud-.605;
+ if(cover<-.19)return 0.;
+ vec2 lobes=puff(local*vec3(.00093,.00113,.00093)+vec3(.06*h,.0,.0));
+ float top=.47+.47*lobes.r+.19*cover;
+ float profile=smoothstep(.0,.101,h)*(1.-smoothstep(top-.22,top+.08,h));
+ float mass=cover+.38*(lobes.r-.41)+.17*(lobes.g-.42);
+ if(mass<-.14||profile<.001)return 0.;
+ vec2 erosion=puff(local.yzx*.00364+vec3(.0035*tm,0.,0.));
+ mass+=dot(erosion-vec2(.42),vec2(.112,.068))*(1.-smoothstep(2400.,6400.,rangeM));
+ return smoothstep(-.085,.15,mass)*profile;
+}
+vec4 march(vec3 ray){
+ vec3 d=normalize(ray);
+ float y=abs(d.y)<.0001?.0001:d.y,deep=225.+cloud*160.;
+ float a=(base-cameraPosition.y)/y,b=a+deep/y;
+ float nearD=max(0.,min(a,b)),farD=min(6400.,max(a,b));
+ if(farD<=nearD)return vec4(0.);
+ float stride=(farD-nearD)/samplesN;
+ float jitter=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+ float transmission=1.;vec3 rgb=vec3(0.);
+ float forwardLight=max(0.,dot(d,sun));
+ float phase=.32*pow(forwardLight,5.)+.84*pow(forwardLight,32.);
+ vec3 warm=mix(vec3(1.,.985,.953),vec3(1.17,.77,.49),dusk);
+ for(int i=0;i<56;i++){
+  if(float(i)>=samplesN)break;
+  float dist=nearD+(float(i)+.28+.44*jitter)*stride;
+  vec3 q=cameraPosition+d*dist;
+  float h=clamp((q.y-base)/deep,0.,1.);
+  float rho=body(q,h,dist);
+  if(rho>.003){
+   float optical=1.-exp(-rho*min(stride,108.)*.026);
+   float shadow=body(q+sun*39.,h+sun.y*39./deep,dist)*.95
+              +body(q+sun*115.,h+sun.y*115./deep,dist)*1.5;
+   float direct=exp(-shadow*1.13);
+   vec3 ambient=mix(vec3(.245,.31,.406),vec3(.668,.735,.82),smoothstep(.02,.93,h));
+   vec3 color=ambient*(.83+.19*exp(-shadow))+
+      warm*(.52*direct+phase*(.26+direct)*(.99-.58*rho)+.12*(1.-rho));
+   color=mix(color*(.10+.94*day),horizon(),1.-exp(-dist*.000135));
+   rgb+=color*optical*transmission;transmission*=1.-optical;
+   if(transmission<.012)break;
+  }
+ }
+ float fade=1.-smoothstep(4100.,6400.,nearD);
+ return vec4(rgb,1.-transmission)*fade;
+}
 void main(){gl_FragColor=march(normalize(p)*12000.);}`}))
 cloudQuad.frustumCulled=false;skyPass.add(cloudQuad)
 function renderClouds(){
-renderer.getDrawingBufferSize(screenSize)
-let ratio=Math.min(.68*quality,Math.sqrt(940000/(screenSize.x*screenSize.y)))
+cam.updateMatrixWorld();renderer.getDrawingBufferSize(screenSize)
+cloudQuad.material.uniforms.samplesN.value=quality<.54?30:quality<.85?44:56
+let ratio=Math.min(.72,Math.sqrt((quality<.54?140000:quality<.85?480000:860000)/(screenSize.x*screenSize.y)))
 cloudTarget.setSize(Math.round(screenSize.x*ratio),Math.round(screenSize.y*ratio))
 renderer.setRenderTarget(cloudTarget);renderer.render(skyPass,cam);renderer.setRenderTarget(null)}
 const veil=`
@@ -160,10 +213,11 @@ float g=max(0.,dot(d,sun)),v=max(0.,d.y);
 vec3 c=mix(horizon(),mix(vec3(.015,.023,.074),vec3(.055,.31,.61),day),1.-exp(-v*4.));
 c+=day*vec3(1.,.74,.45)*(.33*pow(g,7.)+.65*pow(g,130.)+2.*pow(g,1600.)+smoothstep(.99990,.99996,g));
 if(d.y>.003){
-vec2 q=d.xz/(v+.015)*2.3+tm*.009;
-q+=vec2(.79*fb(q*.55),.52*fb(q*.74));float a=fb(q),b=smoothstep(.555-cloud*.13,.765-cloud*.13,a)*smoothstep(.008,.13,v);
-vec3 cl=mix(vec3(.52,.6,.68),vec3(1.12,1.09,1.03),clamp(.55+5.*(a-fb(q+sun.xz*.22))+g*.32-cloud*.48,0.,1.));
-cl+=vec3(1.,.76,.51)*pow(g,5.)*(1.-b)*.55;c=mix(c,cl*lightColor()*(day*.92+.08),b*.46);
+// Sparse ice wisps sit above the cumulus layer.
+vec2 q=mat2(.85,.53,-.53,.85)*d.xz/(v+.085);
+vec2 streak=q*vec2(.032,.135)+tm*vec2(.00032,.00012);
+float b=smoothstep(.52,.81,texture2D(vapor,streak+texture2D(vapor,q*.035).rg*.029).r)*smoothstep(.06,.38,v);
+c=mix(c,lightColor()*(day*.91+.06),b*.24);
 float moon=max(dot(d,normalize(vec3(-.42,.24,-1.))),0.);
 c+=(1.-day)*(1.-b*.85)*(step(.997,n(floor(d.xy*810.)))*.6+vec3(.68,.82,1.)*(.23*pow(moon,80.)+smoothstep(.99972,.99982,moon)));
 }
@@ -200,8 +254,17 @@ float strength=.28+.026*windSpeed+.31*cloud;
 vec2 slopes=sea.yz*strength/(1.+dist*.0022);
 vec2 detail=vec2(wave(q+vec2(.073,0)),wave(q+vec2(0,.084)))-w;
 vec2 rip=p.xz*vec2(.38,1.22)+tm*vec2(.39,-.86);
+// Short directional capillaries breaking across the long swell.
+vec2 chop=mat2(.72,-.69,.69,.72)*p.xz;
+float filterWidth=max(length(dFdx(p.xz)),length(dFdy(p.xz)));
+float smallScale=1.-smoothstep(.14,1.9,filterWidth);
+vec2 facets=vec2(texture2D(vapor,chop*vec2(.011,.048)+tm*vec2(.01,.024)).r,
+ texture2D(vapor,chop.yx*vec2(.019,.082)-tm*vec2(.015,.031)).r)-.5;
+vec2 ribbons=vec2(texture2D(vapor,chop*vec2(.002,.012)+tm*.003).r,
+ texture2D(vapor,chop*vec2(.007,.004)-tm*.004).r)-.5;
+slopes+=(facets*.32*smallScale+ribbons*.145/(1.+dist*.0012))*(.67+.49*strength);
 vec2 micro=vec2(n(rip)-n(rip+vec2(.23,0)),n(rip)-n(rip+vec2(0,.22)));
-slopes+=detail*vec2(.48,.81)*(.64+strength)/(1.+dist*.0026)+micro*.32/(1.+dist*.006);
+slopes+=detail*vec2(.48,.81)*(.64+strength)/(1.+dist*.0026)+micro*.32*smallScale/(1.+dist*.006);
 float age=max(0.,strike.z),rad=length(p.xz-strike.xy);
 float ring=exp(-abs(rad-8.*age)/(1.2+.64*age))*exp(-age*.29)*step(0.,strike.z);
 slopes+=normalize(p.xz-strike.xy+vec2(.001))*.34*ring*sin(rad*2.-age*16.);
@@ -233,15 +296,20 @@ skyLight+=vec3(1.,.74,.39)*exp(-lampMiss/6.)*2.4;
 
 c=mix(c,mix(skyLight,reflectedCliff,hills),.085+fr*.86)*(.72+.28*occ);
 c+=vec3(1.,.84,.63)*(.24*pow(sp,20.)+.59*pow(sp,510.)+1.25*pow(sp,3200.))*(1.-cloud)*occ;
+float breaker=texture2D(vapor,p.xz*.026+ribbons*.028+vec2(.012,-.003)*tm).r;
+float lace=smoothstep(.28,.61,breaker+.16*ribbons.x);
+float glitter=pow(max(0.,dot(r,sun)),750.)*day*(1.-cloud);
+c+=vec3(1.,.91,.74)*glitter*lace*1.4;
+c*=1.+.19*ribbons.x+.11*ribbons.y;
 float froth=texture2D(vapor,p.xz*.012-vec2(.012,.028)*tm).r;
 float ridge=sea.x*.65+.19*sin(dot(p.xz,vec2(.067,.66))-tm*2.57+w*3.)+.8*(w-.5)+.38*(froth-.5);
 float cap=smoothstep(.86-.125*strength,1.09-.125*strength,ridge)*smoothstep(.39,.71,froth)*smoothstep(.25,1.3,strength);
-c=mix(c,vec3(.73,.87,.89),cap*(1.-smoothstep(200.,1350.,dist)));
+c=mix(c,vec3(.73,.87,.89),clamp(cap*(.52+.82*lace),0.,1.)*(1.-smoothstep(390.,1650.,dist)));
 c*=cloudShadow(p);
 float surf=sin(.67*depth+tm*1.39+w*3.+n(p.xz*.06)*3.);
 float wake=step(0.,strike.z)*exp(-age*.28)*(ring*1.5+1.15*(1.-smoothstep(age*3.,age*7.+4.,rad)));
 float foam=(.34+smoothstep(.27,.96,surf)*.64)*exp(-depth*.159)+wake;
-c=mix(c,vec3(.82,.95,.975),clamp(foam*smoothstep(.18,.73,froth+.25*w),0.,1.));
+c=mix(c,vec3(.82,.95,.975),clamp(foam*smoothstep(.18,.73,froth+.25*w)*(.51+.7*lace),0.,1.));
 vec3 lampDir=normalize(tower-p);
 float glint=pow(max(0.,dot(r,lampDir)),120.)*exp(-length(tower-p)*.0017);
 float silver=pow(max(0.,dot(r,normalize(vec3(-.42,.24,-1.)))),250.);
