@@ -23,7 +23,43 @@ body.inside.active #fly{font-size:0;gap:0;width:43px;height:43px;padding:0;borde
 @media(max-height:540px){#surfaces{bottom:calc(3% + 65px)}#surfaces button{height:32px}}
 @media(max-width:800px) and (min-height:541px){body.active #stick,body.active #power{bottom:calc(3% + 196px)}}
 @media(max-width:365px){#surfaces button{width:27px}#surfaces span{min-width:39px}}
-</style>
+#dispatch,#results{display:none;position:absolute;inset:0;z-index:12;overflow:auto;touch-action:pan-y;background:linear-gradient(95deg,#041421f7,#061a2bc9 31%,#051c3022 68%,transparent)}
+.home #dispatch,.complete #results{display:flex}
+.home header,.home footer,.home #compass,.home #landing,.home #homeBtn,.home #note,.mission #landing,.mission #craft,.mission #weather,.mission #approach,.mission #restart{display:none!important}
+#brief{width:min(435px,90vw);margin:auto 0 auto 7vw;padding:32px 0}
+#brief *{touch-action:pan-y}
+.eyebrow{display:flex;align-items:center;gap:12px;font:bold 10px Arial;letter-spacing:2.2px;color:#ffce82;text-transform:uppercase}
+#brief h1{font:italic 1000 clamp(64px,8vw,102px)/.99 Arial;letter-spacing:-.067em;margin:13px 0 0 -4px}
+.split{justify-content:space-between;margin:29px 0 11px;color:white}
+.split span{color:#b9d1df;font:10px monospace;letter-spacing:1px}
+.pick{display:flex;gap:8px}
+#hangar{flex:1;min-width:0;background:#0a2132e8;border:1px solid #91b7ce7a;color:white;border-radius:11px;padding:12px;font:bold 16px Arial}
+#free,#retry{background:#ffbd59;color:#13202b;border-radius:11px;padding:16px 24px}
+#brief>button{background:#071d2bc9;border:1px solid #c1e4ff42;border-radius:12px;width:100%;margin-bottom:8px;text-align:left;font-size:17px;gap:16px;justify-content:flex-start;padding:16px}
+#brief>button:hover{border-color:#ffcb7a;background:#15354be0}
+#brief small{font:13px Arial;letter-spacing:0;text-transform:none;color:#c2d6e1;margin-top:5px}
+#brief i,#brief strong{font:16px monospace;color:#ffcb7a}#brief strong{margin-left:auto;font-size:25px}
+#results{background:#02101e8c}#results section{background:#071c2bf5;border:1px solid #fff4;padding:32px;border-radius:18px;margin:auto}#results h2{font-size:30px;margin:16px 0 0}#results p{margin-bottom:24px}
+#homeBtn{position:absolute;left:3%;top:calc(4% + 54px);padding:10px}
+#task,#mach{position:absolute;left:50%;top:calc(4% + 64px);transform:translateX(-50%);border-radius:8px;background:#04192cc9;color:#ffda96;padding:7px 11px;font:12px monospace;white-space:nowrap;pointer-events:none}
+#task:empty,#mach:empty{display:none}
+@media(max-width:760px){#dispatch{background:linear-gradient(0deg,#041521e3,#051b2c55)}#brief{margin:auto}#task,#mach{top:calc(12% + 62px);font-size:10px}#brief>button{padding:12px;gap:10px}#brief small{font-size:12px}}
+@media(max-height:540px) and (min-width:650px){#brief{width:92%;margin:auto;display:grid;grid-template-columns:40% 55%;column-gap:5%;padding:10px 0}#brief>*{grid-column:1}#brief>.split:nth-of-type(4),#brief>button{grid-column:2}#brief>.split:nth-of-type(4){grid-row:1;margin-top:5px}#brief>button{padding:10px}#sortie1{grid-row:2}#sortie2{grid-row:3}#sortie3{grid-row:4}#brief h1{font-size:56px}#brief .split span{display:none}#free{padding:10px}#task,#mach{top:61px}}
+.delta #surfaces section:first-child,.delta #landing,.delta #approach{display:none!important}#dispatch,#brief{touch-action:pan-y}body.home #surfaces{display:none}</style><main id="dispatch">
+<div id="brief">
+<div class="eyebrow"><svg viewBox="0 0 50 40" style="width:34px;height:29px;fill:#ffbe59;stroke:none"><path d="M0 5h50L25 37l-5-7 15-18H6zm9 11h19l-5 6h-9z"/></svg> NORTH HAVEN　 /　 COASTAL FLIGHT</div>
+<h1>STRAIT</h1>
+<div class="eyebrow split">Free flight <span>03 AIRCRAFT</span></div>
+<div class="pick"><select id="hangar" aria-label="Aircraft"><option value="0">Cessna 172</option><option value="1">Charter Jet</option><option value="2">Concorde</option></select><button id="free">Fly now　↗</button></div>
+<div class="eyebrow split">Missions <span>SELECT TO LAUNCH</span></div>
+<button id="sortie1"><i>01</i><div>Coastal survey<small>Cessna 172 · Fly through all three gates</small></div><strong>›</strong></button>
+<button id="sortie2"><i>02</i><div>Dead stick<small>Cessna 172 · Engine failure · Glide to 36</small></div><strong>›</strong></button>
+<button id="sortie3"><i>03</i><div>Storm front<small>Charter jet · One engine out · Land on 36</small></div><strong>›</strong></button>
+</div></main>
+<button id="homeBtn" title="Home" aria-label="Home"><svg viewBox="0 0 24 24"><path d="M3 11L12 3L21 11V21H15V14H9V21H3Z"/></svg></button>
+<div id="task"></div><div id="mach"></div>
+<div id="results"><section><small>NORTH HAVEN　/　FLIGHT LOG</small><h2 id="verdict"></h2><p id="debrief"></p><div class="row"><button id="retry">Fly again</button><button id="returnBase">Home</button></div></section></div>
+
 <div id="shade"></div>
 <header><div class="row" id="brand"><svg viewBox="0 0 50 40"><path d="M0 5h50L25 37l-5-7 15-18H6zm9 11h19l-5 6h-9z"/></svg><div><b>STRAIT</b><small>Flight Simulator</small></div></div>
 <div class="row"><button id="weather" title="Conditions"></button><button id="inspect" title="Focus instruments (F)" aria-label="Focus instruments"><svg viewBox="0 0 24 24"><path d="M4 19a10 10 0 1 1 16 0ZM12 14l5-6M5 12h2m10 0h2M12 5v2"/><circle cx="12" cy="14" r="1.4"/></svg></button><button id="viewBtn" title="Switch camera · Cockpit (C)"></button><button id="sound" title="Engine audio"></button><button id="help" title="Controls"></button></div></header>
@@ -34,4 +70,4 @@ body.inside.active #fly{font-size:0;gap:0;width:43px;height:43px;padding:0;borde
 <section><button id="yawL" aria-label="Left rudder">‹</button><span><small>Rudder</small><i id="ball"></i></span><button id="yawR" aria-label="Right rudder">›</button></section>
 <section><button id="noseDown" aria-label="Trim down">−</button><span><small>Trim</small><output id="trimVal"></output></span><button id="noseUp" aria-label="Trim up">+</button></section>
 </div><div id="stick"><div></div></div><input id="power" type="range" min="0" max="100"><article id="panel"></article>
-<script src="three.min.js"></script><script src="world.js?v=2"></script><script src="atmosphere.js"></script><script src="audio.js"></script><script src="callouts.js"></script><script src="runway.js?v=2"></script><script src="impact.js"></script><script src="cockpit.js"></script><script src="flight.js?v=2"></script>
+<script src="three.min.js"></script><script src="world.js?v=3"></script><script src="atmosphere.js"></script><script src="audio.js?v=3"></script><script src="callouts.js"></script><script src="runway.js?v=3"></script><script src="impact.js"></script><script src="cockpit.js"></script><script src="ops.js?v=3"></script><script src="flight.js?v=3"></script>

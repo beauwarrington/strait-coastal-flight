@@ -31,17 +31,22 @@ return (v,rate=1,hz=cut)=>{smooth(volume.gain,v,.29);smooth(src.playbackRate,rat
 }
 function smooth(param,value,tau){param.setTargetAtTime(value,ctx.currentTime,tau)}
 let prop=layer('piston',690,36),fan=layer('fan',1570,63),windBed=layer('wind',520,85),rumble=layer('wind',180,30),rainBed=layer('rain',4150,740),surf=layer('surf',930,210)
+let thunder=layer('wind',195,24),buffet=layer('wind',320,51),reheat=layer('fan',970,42),servo=layer('fan',860,420)
 return function(){
-let s=ctx.currentTime,v=clamp(spd/145),power=throttle,inside=view===1,intensity=turb*.01,drift=sin(s*1.4)*.018+sin(s*.63)*.028
+let s=ctx.currentTime,v=clamp(spd/145),power=thrust,inside=view===1,intensity=turb*.01,drift=sin(s*1.4)*.018+sin(s*.63)*.028
 let proximity=exp(-Math.max(0,plane.position.y)/86)
 let speaking=ctx.currentTime<voiceUntil
 smooth(master.gain,playing&&!muted?volume*.0085*(speaking?.19:1):0,speaking?.026:.32)
 smooth(filter.frequency,inside?1050:view===2?2050:3650,.3)
-prop(fast?0:.19+.105*power,.6+.53*power+.085*v+drift*.14,450+power*470)
-fan(fast?.26+.29*power:0,.6+.59*power+drift*.13,830+power*1350)
-windBed((.085+.22*v+.09*abs(bank)+wind*.003)*(1+drift*3),.9+v*.3,350+v*610)
+prop(fast?0:failedEngine?.013:.19+.105*power,.6+.53*power+.085*v+drift*.14,450+power*470)
+fan(fast?(failedEngine?.16:.26)+.29*power:0,.6+.59*power+drift*.13,830+power*1350)
+windBed((.085+.22*v+.09*abs(bank)+abs(windNow)*.003)*(1+drift*3),.9+v*.3,350+v*610)
 rumble(.09+.16*v+.26*intensity*(.6+.4*sin(s*3.4))+.12*stallAmount(),.78+drift)
-rainBed(weather===3?.13+drift*.34:0,1.05+.035*sin(s*.8))
+rainBed(weather===4?.28:weather===3?.13+drift*.34:0,1.05+.035*sin(s*.8))
+thunder(weather===4?rumbling*1.65:0,.68+drift*3,145+520*rumbling)
+buffet(.13*abs(slip)*6+.09*abs(aileron)+(stalled?.41:0)+(landed?.32*clamp(spd/30):0)+(weather===4?.16*abs(sin(s*2.2)):0),.7+v*.32)
+reheat(sonic?.34*clamp((power-.83)*6):0,1.12+.35*v,900+650*v)
+servo(abs(flaps-10*flapStep)>.15?.11:0,.87)
 surf(proximity*(.14+.046*sin(s*1.2)),.84+drift)
 }
 }

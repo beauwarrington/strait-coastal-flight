@@ -19,13 +19,21 @@ const {sin,cos,abs,exp,sqrt,PI,floor,hypot}=Math,clamp=(v,a=0,b=1)=>Math.min(b,M
 let data=Uint8Array.from({length:65536},()=>rand()*256),tex=new T.DataTexture(data,256,256,T.RedFormat);tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.magFilter=tex.minFilter=T.LinearFilter;tex.needsUpdate=true
 function noise(x,z){let i=floor(x),j=floor(z),u=x-i,v=z-j;u*=u*(3-2*u);v*=v*(3-2*v);let a=(j&255)*256,b=((j+1)&255)*256,c=i&255,d=(i+1)&255;return mix(mix(data[a+c],data[a+d],u),mix(data[b+c],data[b+d],u),v)/255}
 const islands=[[247,200,142,162,64],[-350,-650,137,240,75],[1180,-680,440,640,250],[820,810,150,230,98],[1840,200,190,136,90],[2400,1320,550,754,310],[-980,2080,830,500,520],[220,2670,290,540,195],[2130,-2270,580,430,330],[3450,-380,590,790,490]]
-function height(x,z){
+function height(x,z){if(Math.max(abs(x),abs(z))>5800)return -160;
 let n=noise(x/640,z/640),f=noise(x/214,z/214)*.52+noise(x/81,z/81)*.26+noise(x/32,z/32)*.14+noise(x/14,z/14)*.08
 let dist=Math.max(-x-760+sin(z*.003)*235-z*.08,-z-2050+420*cos(x*.003)-x*.37, z-3650-355*sin(x*.003))
 let h=Math.min(1.2,(dist+(n-.5)*800+(f-.5)*410)/900)*(132+n*425+f*260)-90
 if(z< -1250)h=mix(h,Math.min(h,12+Math.pow(abs(x-295-430*sin(z*.003)+120*(n-.5))/920,1.8)*540+f*54),clamp((-z-1250)/600))
 if(x< -1350)h=mix(h,Math.min(h,24+Math.pow(abs(z-280-480*sin(x*.003))/750,1.8)*470+f*62),clamp((-x-1350)/650))
 for(let i=0;i<islands.length;i++){let [a,b,w,l,m]=islands[i],dx=(x-a)/w,dz=(z-b)/l;if(abs(dx)<1.7&&abs(dz)<1.7)h=Math.max(h,m*(.83-Math.pow(dx*dx+dz*dz,.72)+.85*(f-.43)))}
+// Domain-warped ridges and incised gullies, tapering toward the airfield.
+if(h>-25){
+ let u=x+156*(n-.5),v=z+144*(f-.5)
+ let ridge=1-abs(noise(u/295,v/160)*2-1),ridge2=1-abs(noise((u+v)/98,v/81)*2-1)
+ let alpine=clamp((h-16)/190)
+ h+=alpine*(148*(ridge**2-.34)+63*(ridge2**2-.41)+23*(noise(u/35,v/26)-.5))
+ h+=clamp((h+25)/34)*(1-alpine)*12*(noise(u/42,v/37)-.5)
+}
 if(abs(x)<310&&abs(z+1050)<950){let edge=Math.max((abs(x)-69)/145,(abs(z+1050)-763)/129);h=mix(6,h,clamp(edge+(f-.5)*.26*clamp(edge*3)))}
 return Math.max(-160,h)*clamp((5750-Math.max(abs(x),abs(z)))/700)-70*clamp((5300-Math.max(0,10600-Math.max(abs(x),abs(z))))/400)}
 // Seamless fractal noise for the small turbulent edges of cloud banks.
@@ -39,9 +47,9 @@ v+=mix(mix(data[a+256*b],data[c+256*b],u),mix(data[a+256*d],data[c+256*d],u),w)*
 vaporData[i+j*512]=v}
 let vapor=new T.DataTexture(vaporData,512,512,T.RedFormat)
 vapor.magFilter=vapor.minFilter=T.LinearFilter;vapor.wrapS=vapor.wrapT=T.RepeatWrapping;vapor.needsUpdate=true
-const U={strike:{value:new T.Vector3(0,0,-1)},base:{value:355},windSpeed:{value:6},vapor:{value:vapor},coast:{value:null},tower:{value:V()},sweep:{value:V()},tm:{value:0},sun:{value:V()},day:{value:1},dusk:{value:0},cloud:{value:.27},fog:{value:.00024},tex:{value:tex}}
+const U={storm:{value:0},flashSky:{value:0},boltDir:{value:V()},strike:{value:new T.Vector3(0,0,-1)},base:{value:355},windSpeed:{value:6},vapor:{value:vapor},coast:{value:null},tower:{value:V()},sweep:{value:V()},tm:{value:0},sun:{value:V()},day:{value:1},dusk:{value:0},cloud:{value:.27},fog:{value:.00024},tex:{value:tex}}
 const commonSource=`
-uniform float tm,day,dusk,cloud,fog;
+uniform float tm,day,dusk,cloud,fog,storm,flashSky;uniform vec3 boltDir;
 uniform vec3 sun;
 uniform sampler2D tex,coast,vapor;
 uniform float base,windSpeed;
@@ -154,7 +162,10 @@ cl+=vec3(1.,.76,.51)*pow(g,5.)*(1.-b)*.55;c=mix(c,cl*lightColor()*(day*.92+.08),
 float moon=max(dot(d,normalize(vec3(-.42,.24,-1.))),0.);
 c+=(1.-day)*(1.-b*.85)*(step(.997,n(floor(d.xy*810.)))*.6+vec3(.68,.82,1.)*(.23*pow(moon,80.)+smoothstep(.99972,.99982,moon)));
 }
-gl_FragColor=vec4(clouds(mix(c,horizon()*.83,cloud*.23),p-cameraPosition),1.);}`)
+vec3 overcast=clouds(mix(c,horizon()*.83,cloud*.23),p-cameraPosition);
+float front=fb(d.xz/(v+.18)*3.+tm*.029);
+overcast=mix(overcast,vec3(.095,.15,.215)*(.43+front*1.54)+overcast*.18,storm);
+gl_FragColor=vec4(overcast+flashSky*vec3(.57,.71,1.)*(.19+1.3*pow(max(dot(d,boltDir),0.),9.)),1.);}`)
 sky.renderOrder=8
 // Nonuniform grid keeps short waves resolved near the aircraft.
 let seaGrid=new T.PlaneGeometry(2,2,272,272).rotateX(-PI/2)
@@ -230,7 +241,7 @@ vec3 lampDir=normalize(tower-p);
 float glint=pow(max(0.,dot(r,lampDir)),120.)*exp(-length(tower-p)*.0017);
 float silver=pow(max(0.,dot(r,normalize(vec3(-.42,.24,-1.)))),250.);
 c=c*(.21+.79*day)+(1.-day)*vec3(.11,.16,.24)*(.18+silver*2.)+vec3(1.,.68,.29)*(lantern(p)*(.26+w)+glint*(1.-day)*2.1);
-gl_FragColor=vec4(clouds(haze(c,ray),ray),1.);}`)
+c*=1.-.57*storm;c+=flashSky*vec3(.53,.68,1.)*(.12+pow(max(0.,dot(r,boltDir)),14.));gl_FragColor=vec4(clouds(haze(c,ray),ray),1.);}`)
 water.renderOrder=3;water.material.side=T.FrontSide
 const landFrag=`varying vec3 norm;
 void main(){vec3 N=normalize(norm);vec2 q=p.xz+vec2(.4,1.)*p.y;float a=fb(q*.026),b=n(q*.53),h=p.y;
@@ -248,11 +259,16 @@ float blade=n(q*vec2(5.,2.6));
 float relief=mix(strata,grain*.68+blade*.32,smoothstep(.6,.85,N.y));
 c*=1.+(relief-.5)*(.34+.72*closeDetail);
 c+=vec3(.08,.065,.036)*smoothstep(.61,.81,grain)*N.y;
+float slopeMask=1.-smoothstep(.43,.84,N.y);
+float ledge=sin(h*.74+seams*14.+a*4.+p.x*.023);
+c=mix(c,c*vec3(.76,.81,.88)*(.93+.21*ledge+.31*(strata-.5)),slopeMask);
+float meadow=smoothstep(.73,.91,N.y)*smoothstep(7.,37.,h)*(1.-smoothstep(330.,540.,h));
+c=mix(c,vec3(.49,.455,.197),meadow*smoothstep(.48,.76,grain)*.51);
 float diffuse=max(0.,dot(N,sun));
 c*=vec3(.34,.425,.52)+diffuse*lightColor()*1.17*shade(p);
 c*=.8+.2*smoothstep(.25,.59,fb(p.xz*.0017+tm*.001));c*=.68+b*.24+n(q*.12)*.27;
 if(h<.9)c=mix(vec3(.84,.96,.97),vec3(.04,.61,.61),smoothstep(.0,1.7,.9-h+b*1.2+sin(h*4.+tm)*.48));
-gl_FragColor=vec4(clouds(haze(c*cloudShadow(p)*(vec3(.14,.195,.29)*(1.-day)+day)+vec3(1.,.72,.37)*lantern(p),p-cameraPosition),p-cameraPosition),1.);}`
+gl_FragColor=vec4(clouds(haze(c*(1.-.53*storm+flashSky)*cloudShadow(p)*(vec3(.14,.195,.29)*(1.-day)+day)+vec3(1.,.72,.37)*lantern(p),p-cameraPosition),p-cameraPosition),1.);}`
 const groundMeshes=[]
 function terrain(size,res,x,z){let g=new T.PlaneGeometry(size,size,res,res).rotateX(-PI/2).translate(x,0,z),pos=g.attributes.position
 for(let i=0;i<pos.count;i++){let a=pos.getX(i),b=pos.getZ(i);pos.setY(i,height(a,b)+(size<1000?.18:0))}
@@ -262,6 +278,19 @@ let map=new T.DataTexture(pixels,res+1,res+1,T.RedFormat)
 map.minFilter=map.magFilter=T.LinearFilter;map.needsUpdate=true;U.coast.value=map}
 groundMeshes.push({pos,size,res,cx:x,cz:z});g.computeVertexNormals();shader(g,'norm=normal;',landFrag)}
 terrain(11600,724,0,0);terrain(495,145,247,200)
+// Fractured shoreline boulders batched in a single draw call.
+{
+ let stone=new T.InstancedMesh(new T.DodecahedronGeometry(1,0),new T.MeshLambertMaterial({flatShading:true}),6200)
+ let o=new T.Object3D(),count=0
+ for(let i=0;i<110000&&count<6200;i++){
+ let x=rand()*6800-3100,z=rand()*6700-3400
+ if(abs(x)<110&&abs(z+1050)<850)continue
+ let y=surfaceY(groundMeshes[0],x,z)
+ if(y<-.6||y>12||noise(x/52,z/52)<.45)continue
+ let r=.48+rand()**2*4.1;o.position.set(x,y-.29*r,z);o.scale.set(r,r*(.46+.6*rand()),r*(.72+rand()));o.rotation.set(rand(),rand()*6,rand());o.updateMatrix()
+ stone.setMatrixAt(count,o.matrix);stone.setColorAt(count++,new T.Color().setHSL(.09,.07,.21+rand()*.22))}
+ stone.count=count;scene.add(stone)
+}
 const hemi=new T.HemisphereLight(0xd7eeff,0x917e69,1.6),light=new T.DirectionalLight(0xfff4de,2.4)
 scene.add(hemi,light);scene.fog=new T.FogExp2(0xc1d9ea,.00027)
 // Fit roots to the actual triangles under each tree, including the lighthouse inset.
@@ -309,7 +338,7 @@ float width=(1.-h)*(.66+.48*(1.-skirt)+.26*twig);
 if(side>width||h<.18&&side>.068)discard;
 float lit=.62+.51*h+.14*(1.-skirt)+.23*twig+.25*(st.x-.5)*sun.x;
 vec3 c=h<.18?vec3(.23,.15,.092):pine*lit;
-gl_FragColor=vec4(clouds(haze(c*cloudShadow(p)*lightColor()*(.18+.88*day),p-cameraPosition),p-cameraPosition),1.);
+gl_FragColor=vec4(clouds(haze(c*(1.-.53*storm+flashSky)*cloudShadow(p)*lightColor()*(.18+.88*day),p-cameraPosition),p-cameraPosition),1.);
 }`})
 let obj=new T.Object3D
 for(let batch of woodland.values()){
