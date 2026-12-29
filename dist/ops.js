@@ -25,24 +25,26 @@ function dispatch(n,resumeFinal=false){
  weather=n===3?4:0;wind=n===3?32:n?0:6;turb=n===3?74:5;visibility=n===3?52:85;cloudBase=n===3?780:1150
  reset();bank=0;environment();resetStorm()
  if(sonic){plane.position.set(0,2700,700);heading=PI/2;spd=275;throttle=thrust=1}
+ if(!n)spawnFlight()
  if(n===5)startKestrel(resumeFinal)
- if(n===4){plane.position.set(-8,57,615);spd=38;pitch=-.006;gamma=-.05;throttle=thrust=.31;flapStep=1;flaps=10;turb=0}
+ if(n===4){plane.position.set(-17,61,615);heading=.045;spd=36;pitch=.016;gamma=-.047;throttle=thrust=.46;flapStep=1;flaps=10;turb=0}
  if(n===2){plane.position.set(-46,84,530);spd=45;throttle=thrust=.4}
- if(n===3){plane.position.set(0,70,860);spd=73;heading=-.23;flapStep=2;flaps=20;throttle=thrust=.53;pitch=.002}
+ if(n===3){plane.position.set(0,82,860);spd=73;heading=-.23;flapStep=2;flaps=20;throttle=thrust=.53;pitch=.002}
  power.value=throttle*100;hud();objective()
  readyAudio();pause(false);ding()
  if(n===2)message('Align with runway 36 · Glide without power')
  if(n===3)message('Hold the centerline · Gusting crosswind')
  if(n===4)message('Manual landing · Aim for 70 kt and flare gently')
- if(n===5)message(resumeFinal?'Final · Center the jet and lower hook':'Bank through five gates · Hold 540 ft · H for hook')
- else if(sonic)message(names[chosenPlane]+' · Full reheat · Hold level to accelerate')
+ if(!n&&startInfo())message(startInfo())
+ else if(n===5)message(resumeFinal?'Final · Center the jet and lower hook':'Bank through five gates · Hold 540 ft · H for hook')
+ else if(sonic)message(names[chosenPlane]+' · Reheat · Hold level to accelerate')
  if(chosenPlane===4)message('Smoke · X or tap Smoke   /   Hold bank to roll')
  if(chosenPlane===3)message('Alight on open water · 45–82 kt, level wings')
 }
 function homeScreen(){
  pause(true);mission=0;atHome=true;finished=failedEngine=false
  document.body.className='home';gates.forEach(g=>g.visible=false)
- selectAircraft(+$('hangar').value);time=17.2;weather=0;wind=6;turb=5;visibility=85;cloudBase=1150;reset();if(sonic)spd=275;environment();resetStorm()
+ selectAircraft(+$('hangar').value);startChoices();time=17.2;weather=0;wind=6;turb=5;visibility=85;cloudBase=1150;reset();if(sonic)spd=275;environment();resetStorm()
  $('task').textContent='';$('mach').textContent=''
 }
 function objective(){
@@ -63,7 +65,7 @@ function finishMission(win,reason){
  if(win)ding()
 }
 function missionStep(){
- if(!mission||finished)return
+ if(!mission||finished||mission===5||landed&&spd>.1)return
  let p=plane.position
  if(crash){finishMission(false,waterHit?'Water impact':'Aircraft impact');return}
  if(mission===4){
@@ -80,7 +82,7 @@ function missionStep(){
  gates[checkpoint].visible=true}
  }else{
  if(!failedEngine&&t>=3){failedEngine=true;message(mission===2?'Engine failure · Glide to runway 36':'Left engine failure · Correct with rudder');tone(550,360,.39,.09)}
- if(landed)finishMission(runwayEnd===36,'Touchdown on runway '+runwayEnd+' at '+Math.round(spd*1.944)+' kt')
+ if(landed)finishMission(runwayEnd===36,'Touchdown on runway '+runwayEnd+' at '+Math.round(landingData.knots)+' kt')
  }
 }
 function mach(){return spd/Math.sqrt(401.87*Math.max(216.65,288.15-.0065*plane.position.y))}
@@ -110,14 +112,14 @@ for(let side of [-1,1]){
  mesh(sst,new T.TorusGeometry(.197,.019,8,32),alloy,x*side,-.35,4.264)
  burners.push(oval(sst,new T.MeshBasicMaterial({color:0xff8434,transparent:true,blending:T.AdditiveBlending,depthWrite:false}),x*side,-.35,4.33,.167,.167,.45))}
  for(let [x,z] of [[.87,1.93],[.07,-3.72]]){
- rod(sst,alloy,V(x*side,-.18,z),V(x*side,-1.7,z),.051)
- cyl(sst,black,x*side,-1.73,z,.18,.18,.18).rotation.z=PI/2}
+ rod(sstGear,alloy,V(x*side,-.18,z),V(x*side,-1.7,z),.051)
+ cyl(sstGear,black,x*side,-1.73,z,.18,.18,.18).rotation.z=PI/2}
 }
 const shock=mesh(sst,new T.ConeGeometry(4,6,48,1,true),new T.MeshBasicMaterial({color:0xe9faff,transparent:true,depthWrite:false,side:T.DoubleSide}),0,0,1)
 shock.rotation.x=-PI/2
 function supersonic(){
  if(!sonic)return
- let m=mach();sonicTransition(m);sstGear.visible=!atHome&&radioFeet<380&&spd<115
+ let m=mach();sonicTransition(m)
  visor.rotation.x=-.215*clamp((120-spd)/44)
  shock.material.opacity=.22*exp(-(((m-1)/.034)**2))
  burners.forEach((b,i)=>{b.material.opacity=clamp((thrust-.88)*8)*(.67+.15*sin(61*t+i));b.scale.z=.45+.18*sin(t*42+i)})
@@ -150,14 +152,14 @@ function atmosphereStep(){
  U.flashSky.value=k;light.intensity=.25+3*k;hemi.intensity=.62+1.5*k
  if(t>=thunderAt){rumbling=1;thunderAt=Infinity}
 }
-function setupDispatch(){
+function setupDispatch(){bindGround();
  $('sortie5').onclick=()=>dispatch(5)
  $('hookBtn').onclick=switchHook
  $('assist').onclick=()=>{if(caught)return;director=!director;$('assist').textContent=director?'Glide assist on':'Manual glide';$('assist').classList.toggle('selected',director);clack()}
  pilotUI();$('scoreRun').onclick=()=>dispatch(4)
  $('smoke').onclick=()=>showSmoke(!smoking)
 
- $('hangar').onchange=()=>{selectAircraft(+$('hangar').value);spd=sonic?275:fast?119:54}
+ $('hangar').onchange=()=>{selectAircraft(+$('hangar').value);startChoices();gearFrame();spd=sonic?275:fast?119:54}
 
  $('homeBtn').onclick=homeScreen;$('returnBase').onclick=homeScreen
  $('retry').onclick=()=>dispatch(mission,mission===5&&approachSaved)

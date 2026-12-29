@@ -99,7 +99,7 @@ function deckReset(){
 }
 function startKestrel(retryFinal){
  deckReset();zoomSeat=false;view=1;look=tilt=0;wind=windNow=turb=0;visibility=96;cloudBase=1860;time=15.6;environment()
- plane.position.set(seaX,164,4600);heading=0;spd=142;throttle=thrust=.69
+ plane.position.set(seaX,164,4600);heading=0;spd=165;throttle=thrust=.69
  if(retryFinal){
   checkpoint=5;finalLeg=approachSaved=true
   plane.position.set(seaX,175,-1700);spd=104;throttle=thrust=.55
@@ -152,16 +152,15 @@ function navalStep(dt,roll,up,yaw){
  const p=plane.position,{x,d,h,aim}=navGuide(),previousZ=p.z
  const smooth=(a,b,r)=>mix(a,b,1-exp(-dt*r))
  hookTravel=clamp(hookTravel+(hookDown?1:-1)*dt*.94)
- let near=finalLeg?clamp(1-d/2100):0,gearDown=finalLeg&&d<1750
- fighterGear.visible=gearDown
- let targetSpeed=finalLeg?74+clamp((d-850)/1950)*64:142
+ let near=finalLeg?clamp(1-d/2100):0,gearDown=gearPos>.98
+ let targetSpeed=finalLeg?74+clamp((d-850)/1950)*64:165
  if(director&&finalLeg){throttle=clamp(.46+(targetSpeed-spd)*.026,.12,.82);power.value=throttle*100}
  thrust=smooth(thrust,throttle,1.77)
  let targetBank=clamp(roll,-1,1)*(finalLeg?mix(.97,.23,near):1.275)
  aileron=smooth(aileron,roll,6);rudder=smooth(rudder,yaw,5);elevator=smooth(elevator,up,5)
  rollRate=smooth(rollRate,(targetBank-bank)*3.35,6)
  bank+=rollRate*dt
- let accel=9.81*Math.tan(bank)
+ let accel=9.81*Math.tan(bank)*(finalLeg?1:1.24)
  yawRate=smooth(yawRate,accel/spd+rudder*.125-heading*(finalLeg?.94:.6),5)
  heading=clamp(heading+yawRate*dt,-.73,.73)
  let wanted=director&&finalLeg?clamp(-.061*spd+(aim-h)*.83,-11,8):0
@@ -174,7 +173,7 @@ function navalStep(dt,roll,up,yaw){
  aoa=gearDown?6.7:2.6+abs(loadG-1)*1.3
  pitch=smooth(pitch,gamma+aoa*rad,4.2)
  if(director&&finalLeg)spd=smooth(spd,targetSpeed,.52)
- else spd=clamp(spd+dt*((thrust-(gearDown?.46:.69))*19-(spd-targetSpeed)*.15-.15*(loadG*loadG-1)-9.81*sin(gamma)),43,222)
+ else spd=clamp(spd+dt*((thrust-(gearDown?.46:.69))*(finalLeg?19:46)-(spd-targetSpeed)*.15-.15*(loadG*loadG-1)-9.81*sin(gamma)),43,222)
  p.x+=sin(heading)*spd*dt;p.z-=cos(heading)*spd*cos(gamma)*dt;p.y+=vertical*dt
  let z=p.z-seaZ,offset=p.x-seaX,ag=p.y-shipY()-1.92
  radioFeet=Math.max(0,(finalLeg?p.y-shipY()-1.92:p.y-Math.max(0,height(p.x,p.z)))*3.281)
@@ -189,7 +188,7 @@ function navalStep(dt,roll,up,yaw){
   }
   return
  }
- if(d<1550&&deckCall===0){deckCall++;towerCall('Kestrel one, gear down. Check hook. Cleared to recover.');clack()}
+ if(d<1550&&deckCall===0){deckCall++;towerCall('Kestrel one, check gear and hook. Cleared to recover.');clack()}
  if(d<655&&deckCall===1){deckCall++;towerCall(hookDown?'On final. Hold the ball.':'Hook up! Lower the hook.')}
  for(let level of [60,50,40,30,20,10]){
   if(radioFeet<=level&&vertical<0&&!spoken.has(level)&&contactAge<0){
@@ -202,7 +201,8 @@ function navalStep(dt,roll,up,yaw){
   if(offset>19&&z<18&&z>-33&&ag<30){diskImpact('Island impact · Stay on the landing stripe.');return}
   if(ag<=0||contactAge>=0){
    if(contactAge<0){
-    if(abs(offset)>15||vertical< -7.8||abs(bank)>.28||abs(heading)>.21||spd>91||spd<57){
+    if(!gearDown){diskImpact('Gear up · Extend with G before landing.');return}
+    if(abs(offset)>15||vertical< -8.6||abs(bank)>.28||abs(heading)>.21||spd>91||spd<57){
      diskImpact('Unsafe touchdown · Center the jet at 135–155 kt with wings level.');return}
     contactAge=0;trapSink=abs(vertical);touchAt=t;tone(116,31,.34,.24);tone(1030,220,.22,.068,.025,'triangle')
    }
@@ -223,7 +223,7 @@ function navalStep(dt,roll,up,yaw){
 function deckFrame(){
  tailHook.rotation.x=mission===5?.43*hookTravel:0
  if(mission!==5)return
- fighterGear.visible=finalLeg&&navGuide().d<1750
+ 
  carrier.position.y=shipY();scanner.rotation.y=2.4*t
  let {aim,h}=navGuide();meatball.position.y=4+clamp((h-aim)*.28,-2.6,2.6)
  if(t-towerLast>5)$('towerCall').textContent=''
@@ -259,7 +259,7 @@ function recoveryScreen(w,h){
  }
  ink('N1   ENGINE   N1',w/2,88,10,pitLime)
  ink('AOA '+aoa.toFixed(1)+'   '+loadG.toFixed(1)+' G',w/2,105,11)
- ink((fighterGear.visible?'GEAR DN':'GEAR UP')+'  '+(hookTravel>.97?'HK DN':'HK UP'),w/2,122,11,hookTravel>.97?pitLime:'#ffbb63')
+ ink((gearPos===1?'GEAR DN':gearPos?'TRANSIT':'GEAR UP')+'  '+(hookTravel>.97?'HK DN':'HK UP'),w/2,122,11,hookTravel>.97?pitLime:'#ffbb63')
  ink(finalLeg?'GS '+(above-aim).toFixed(1)+'  LOC '+Math.round(x):'M '+mach().toFixed(2)+'   '+Math.round(throttle*100)+'%',w/2,140,10,pitLime)
 }
 rounded(navalPit,carbon,0,-427,-734,916,478,105,42)
@@ -285,16 +285,71 @@ for(let side of [-1,1]){
   labelStrip(navalPit,side*341,-207+j*14,-582,81,10,(side<0?['AUX AIR','GEN 1','HYD A','FCS']:['OXYGEN','GEN 2','HYD B','CANOPY'])[j],j===0)
  }
 }
-monitorUnit(navalPit,-203,-313,-599,151,153,movingMap)
-monitorUnit(navalPit,0,-313,-599,170,153,primary)
-monitorUnit(navalPit,203,-313,-599,151,153,recoveryScreen)
-radio(navalPit,0,-439,-579,255,'127.800   243.000','UHF')
-leverRow(navalPit,-199,-492,-567)
-labelStrip(navalPit,0,-189,-573,150,14,'KESTREL   /   107',true)
-for(let j=0;j<14;j++){
- let x=(j<7?-1:1)*(95+j%7*28)
- box(navalPit,seal,x,-189,-571,24,18,14)
- box(navalPit,j%4?ledGreen:ledAmber,x,-188,-563,15,4,3)
+// Panoramic display in the recessed instrument bay.
+function widePanel(w,h){
+ const cyan='#79eaff',lime='#91ffb7',amber='#ffc070',muted='#7291a4'
+ rect(0,0,w,h,'#030e17')
+ for(let i=0;i<9;i++){
+  let x=4+i*62
+  rect(x,3,60,15,i===3?'#145266':'#112a38')
+  ink(['TAC','MAP','DATA','PFD','FCS','ILS','ENG','SYS','COM'][i],x+30,11,9,i===3?'white':cyan)
+ }
+ function pane(x,y,pw,ph,fn){
+  ctx.save();ctx.beginPath();ctx.rect(x,y,pw,ph);ctx.clip();ctx.translate(x,y);fn(pw,ph);ctx.restore()
+ }
+ pane(5,22,169,147,movingMap)
+ pane(180,22,202,147,primary)
+ pane(390,22,167,147,recoveryScreen)
+ for(let x of [177,386])line(x,22,x,170,muted,.6)
+ let d=mission===5?navGuide().d:(plane.position.z+1050)*Math.sign(cos(heading))-720
+ let drift=mission===5?plane.position.x-seaX:plane.position.x
+ let active=mission===5?finalLeg:abs(drift)<150&&d<2400&&d>0
+ rect(5,171,w-10,19,'#102838')
+ ink('M '+mach().toFixed(2),32,181,11,cyan)
+ ink('G '+(caught?deckG:loadG).toFixed(1),94,181,11,lime)
+ ink(onRoll?'ROTATE  '+Math.round(vRotate[chosenPlane]*1.944)+' KT':active?'LOC '+Math.round(drift)+' M':mission===5?'GATE 0'+(checkpoint+1):'NAV   INS',170,181,11,amber)
+ ink('RA '+Math.round(radioFeet)+' FT',277,181,11,cyan)
+ ink('GEAR '+(gearPos===1?'DN':gearPos===0?'UP':'MOV'),371,181,11,gearPos===1?lime:amber)
+ ink(thrust>.84?'REHEAT':thrust>.58?'MIL PWR':'CRUISE',454,181,11,thrust>.84?amber:lime)
+ ink(clock(),526,181,11,cyan)
+}
+rounded(navalPit,nightBlue,0,-317,-604,621,244,14,23)
+rounded(navalPit,carbon,0,-317,-586,610,231,13,19)
+rounded(navalPit,seal,0,-317,-569,576,203,5,11)
+screenFace(navalPit,0,-317,-561,562,192,widePanel)
+mesh(navalPit,new T.PlaneGeometry(562,192),lens,0,-317,-560)
+for(let s of [-1,1]){
+ for(let j=0;j<7;j++){
+  let y=-235-j*27
+  box(navalPit,steel,s*295,y,-558,14,19,13)
+  box(navalPit,metal,s*295,y,-550,8,1,2)
+ }
+ for(let j=0;j<9;j++){
+  let x=s*(19+j*32)
+  box(navalPit,charcoal,x,-424,-556,27,13,18)
+  box(navalPit,faceMetal,x,-423,-546,18,3,2)
+ }
+ // Stitching, upper coaming, curved rails and recessed fasteners.
+ tube(navalPit,leather,[[0,-180,-552],[s*168,-180,-552],[s*296,-189,-555],[s*366,-220,-534],[s*395,-271,-482]],14)
+ tube(navalPit,faceMetal,[[0,-174,-541],[s*172,-174,-541],[s*296,-184,-543],[s*363,-212,-524]],1.45)
+ tube(navalPit,nightBlue,[[s*441,-202,-410],[s*430,-80,-570],[s*374,117,-657],[s*284,292,-641],[s*142,403,-630],[0,435,-623]],16)
+ for(let j=0;j<8;j++)stud(navalPit,s*(421-7*j),-85+j*24,-562-j*10,4)
+ for(let j=0;j<4;j++){
+  let z=-458+j*49
+  box(navalPit,carbon,s*325,-345,z,49,24,43)
+  cyl(navalPit,metal,s*325,-324,z,5,7,23)
+  box(navalPit,j===1?redSwitch:seal,s*325,-311,z,17,12,19)
+ }
+ dialKnob(navalPit,s*295,-426,-557,9)
+ ring(navalPit,faceMetal,s*344,-331,-565,32,2)
+ for(let j=0;j<5;j++)stud(navalPit,s*(80+j*45),-189,-534,2.8)
+}
+radio(navalPit,0,-465,-568,244,'127.800   243.000','UHF')
+leverRow(navalPit,-191,-517,-550)
+labelStrip(navalPit,0,-192,-535,114,11,'KESTREL   107',true)
+for(let j=0;j<6;j++){
+ let x=(j<3?-1:1)*(129+j%3*63)
+ labelStrip(navalPit,x,-202,-536,52,10,['OXY','FCS','INS','HYD','GEN','APU'][j],j===0)
 }
 const sightGlass=mesh(navalPit,new T.PlaneGeometry(427,333),new T.MeshBasicMaterial({color:0x74f1de,transparent:true,opacity:.053,depthWrite:false}),0,4,-777)
 sightGlass.rotation.x=-.12
@@ -306,8 +361,8 @@ const hudTex=surfaceMap(1024,800),collimator=mesh(navalPit,new T.PlaneGeometry(4
 hudTex.generateMipmaps=false;hudTex.minFilter=T.LinearFilter
 function paintSight(){
  ctx=hudTex.image.getContext('2d');ctx.clearRect(0,0,1024,800)
- ctx.save();ctx.shadowBlur=6;ctx.shadowColor='#48ff82'
- const green='#87ff9f',w=512
+ ctx.save();ctx.shadowBlur=4;ctx.shadowColor='#48ff82'
+ const green='#6cffb0',w=512
  ctx.translate(w,400);ctx.rotate(-bank)
  for(let j=-30;j<=30;j+=5){
  let y=(pitch-j*rad)*1790
@@ -321,7 +376,7 @@ function paintSight(){
  line(w-60,fy,w-22,fy,green,4);line(w+22,fy,w+60,fy,green,4);line(w,fy-22,w,fy-42,green,4)
  for(let s of [-1,1]){
  let x=w+s*413
- ctx.strokeRect(x-76,357,152,69)
+ rect(x-76,357,152,69,'#032d2480');ctx.strokeStyle=green;ctx.strokeRect(x-76,357,152,69)
  ink(s<0?Math.round(spd*1.944):Math.round(plane.position.y*3.281),x,392,45,green)
  ink(s<0?'KTS':'FT',x,458,22,green)
  }
@@ -336,12 +391,22 @@ function paintSight(){
  let cx=w+dx,cy=fy+dy
  ctx.beginPath();ctx.moveTo(cx,cy-32);ctx.lineTo(cx+32,cy);ctx.lineTo(cx,cy+32);ctx.lineTo(cx-32,cy);ctx.closePath();ctx.stroke()
  ink(finalLeg?(hookTravel>.97?'HOOK DN':'HOOK UP'):'GATE '+(checkpoint+1),w,730,32,hookTravel>.97||!finalLeg?green:'#ffbd60')
- }else ink('NAV    '+Math.round(vertical*196.85)+' FPM',w,723,30,green)
+ }else{
+ ink(onRoll?'VR '+Math.round(vRotate[5]*1.944)+' KTS':gearPos>0?'GEAR '+(gearPos===1?'DN':'TRANSIT'):'NAV    '+Math.round(vertical*196.85)+' FPM',w,723,30,green)
+ if(gearPos===1&&!onRoll&&abs(plane.position.x)<150&&!landed){
+  let x=w-clamp(plane.position.x*2.6,-245,245)
+  line(x,fy-50,x,fy+50,'#ffeb9e',5)
+ }
+}
+if(thrust>.84)ink('AB',113,526,26,green)
+for(let s of [-1,1])for(let j=-4;j<=4;j++){
+ let x=w+319*s;line(x,393+j*24,x-(j%2?12:23)*s,393+j*24,green,2)
+}
  hudTex.needsUpdate=true
 }
 // Drinks secured in the side console. Stick and throttle move independently.
 for(let i=0;i<4;i++){
- let x=(i<2?-1:1)*(303+i%2*63),z=-432
+ let x=(i<2?-1:1)*(345+i%2*63),z=-213
  cyl(navalPit,seal,x,-324,z,34,34,62)
  cyl(navalPit,[0x20668b,0x9c3427,0x328b77,0x656983][i],x,-261,z,27,28,112)
  cyl(navalPit,metal,x,-202,z,28,28,6)
@@ -359,10 +424,10 @@ function fighterCamera(now){
  cabin.position.copy(plane.position);cabin.quaternion.copy(plane.quaternion)
  let aim=clamp(look,-1.25,1.25),nod=clamp(tilt,-.6,.6)
  let pressure=clamp((loadG-2)/5)
- let pos=V(.043*sin(aim)+.019*bank,-.018*pressure+.002*sin(t*51),zoomSeat?-.098:.038)
+ let pos=V(.043*sin(aim)+.019*bank,-.023*pressure+.0014*sin(t*51),zoomSeat?-.084:.024+.019*clamp((thrust-.78)*5))
  cam.position.copy(pos.applyQuaternion(plane.quaternion)).add(plane.position)
- cam.quaternion.copy(plane.quaternion).multiply(new T.Quaternion().setFromEuler(new T.Euler(-.19-nod-(zoomSeat?.32:0),-aim,-.012*bank,'YXZ')))
+ cam.quaternion.copy(plane.quaternion).multiply(new T.Quaternion().setFromEuler(new T.Euler(-.158-nod-(zoomSeat?.32:0),-aim,-.012*bank,'YXZ')))
  jetStick.rotation.set(-elevator*.22,0,-aileron*.35);twinThrottle.rotation.x=.5-throttle
- pinLight.intensity=.29
+ pinLight.intensity=.17+.086*(1-U.day.value)
  if(now-prevDeck>45){for(let d of digitDisplays.slice(pitMFDStart))d.update();paintSight();prevDeck=now}
 }

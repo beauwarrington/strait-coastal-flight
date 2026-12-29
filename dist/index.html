@@ -45,7 +45,7 @@ body.inside.active #fly{font-size:0;gap:0;width:43px;height:43px;padding:0;borde
 #task:empty,#mach:empty{display:none}
 @media(max-width:760px){#dispatch{background:linear-gradient(0deg,#041521e3,#051b2c55)}#brief{margin:auto}#task,#mach{top:calc(12% + 62px);font-size:10px}#brief>button{padding:12px;gap:10px}#brief small{font-size:12px}}
 @media(max-height:540px) and (min-width:650px){#brief{width:92%;margin:auto;display:grid;grid-template-columns:40% 55%;column-gap:5%;padding:10px 0}#brief>*{grid-column:1}#brief>.split:nth-of-type(4),#brief>button{grid-column:2}#brief>.split:nth-of-type(4){grid-row:1;margin-top:5px}#brief>button{padding:10px}#sortie1{grid-row:2}#sortie2{grid-row:3}#sortie3{grid-row:4}#brief h1{font-size:56px}#brief .split span{display:none}#free{padding:10px}#task,#mach{top:61px}}
-.delta #surfaces section:first-child,.delta #landing,.delta #approach{display:none!important}#dispatch,#brief{touch-action:pan-y}body.home #surfaces{display:none}#com{position:absolute;left:3%;top:calc(4% + 103px);padding:10px;font:12px monospace;color:#ffcf86}
+.delta #surfaces section:first-child,.delta #approach{display:none!important}#dispatch,#brief{touch-action:pan-y}body.home #surfaces{display:none}#com{position:absolute;left:3%;top:calc(4% + 103px);padding:10px;font:12px monospace;color:#ffcf86}
 .home #com,.home #towerCall,.home #loads,.complete #towerCall{display:none}
 #towerCall{position:absolute;pointer-events:none;top:34%;left:50%;transform:translateX(-50%);width:max-content;max-width:72vw;padding:9px 14px;text-align:center;background:#071e2fc7;border-radius:8px;font-size:13px}
 #towerCall:empty{display:none}
@@ -72,18 +72,32 @@ body.crashReplay #results{display:none}
 @media(max-height:540px) and (min-width:650px){#sortie5{grid-row:5}#brief>#challenge{grid-row:6}}
 @media(max-height:540px){.naval.active #carrierControls{top:19%}.naval #towerCall{top:30%}#carrierControls button{padding:8px;font-size:10px}}
 @media(max-width:650px){.naval.active #carrierControls{top:calc(12% + 100px)}.naval #towerCall{top:32%}}
+#groundPanel{display:none;position:absolute;left:calc(3% + 52px);top:calc(4% + 104px);gap:4px}
+.active #groundPanel{display:flex}.naval.active #groundPanel{left:3%;top:calc(4% + 149px)}
+#groundPanel button{font:12px monospace;padding:10px;background:#071e2fdb;border:1px solid #ffffff48}
+#groundPanel button[hidden]{display:none}#groundPanel .locked{color:#92ffc7;border-color:#92ffc799}
+#groundPanel #launch{background:#ffbd59;color:#13202b}#brakes:active{color:#ff956a}
+.plan{flex:1;min-width:0;display:grid;grid-template-columns:auto 1fr;gap:5px;align-items:center}
+.plan label{font:11px monospace;color:#ffda96;letter-spacing:1px}
+#hangar{grid-column:1/3;padding:9px}#startAt{background:#0a2132eb;border:1px solid #91b7ce70;border-radius:9px;color:white;font-size:14px;padding:8px;min-width:0;width:100%}
+@media(max-height:540px){#groundPanel button{font-size:10px;padding:8px}.naval.active #groundPanel{top:calc(19% + 36px)}}
+@media(max-width:650px){.naval.active #groundPanel{top:calc(12% + 143px)}#groundPanel button{padding:8px;font-size:10px}}
+@media(min-width:801px) and (pointer:fine){.inside.naval #surfaces{bottom:1.5%;opacity:.48}.inside.naval #surfaces:hover{opacity:1}}
+@media(max-height:540px){#groundPanel{top:calc(4% + 90px)}.naval #task{font-size:10px}}
 </style><button id="com" title="Contact tower (T)">ATC</button><div id="towerCall"></div><div id="loads"></div><main id="dispatch">
 <div id="brief">
 <div class="eyebrow"><svg viewBox="0 0 50 40" style="width:34px;height:29px;fill:#ffbe59;stroke:none"><path d="M0 5h50L25 37l-5-7 15-18H6zm9 11h19l-5 6h-9z"/></svg> NORTH HAVEN　 /　 COASTAL FLIGHT</div>
 <h1>STRAIT</h1>
 <div class="eyebrow split">Free flight <span id="owned">3 / 6 AIRCRAFT</span></div>
-<div class="pick"><select id="hangar" aria-label="Aircraft"><option value="0">Cessna 172</option><option value="1">Charter Jet</option><option value="2">Concorde</option><option id="plane1" value="3" disabled></option><option id="plane2" value="4" disabled></option><option id="plane3" value="5" disabled></option></select><button id="free">Fly now　↗</button></div>
+<div class="pick"><div class="plan"><select id="hangar" aria-label="Aircraft"><option value="0">Cessna 172</option><option value="1">Charter Jet</option><option value="2">Concorde</option><option id="plane1" value="3" disabled></option><option id="plane2" value="4" disabled></option><option id="plane3" value="5" disabled></option></select><label for="startAt">START</label><select id="startAt" aria-label="Start location">
+<option value="coast">Coastal flight</option><option value="36">Airport · RWY 36</option><option value="18">Airport · RWY 18</option><option id="waterOption" value="water" hidden>Water · South bay</option><option value="final">RWY 36 · On final</option><option value="isles">Eastern islands</option><option value="ridge">Kestrel valley</option><option value="high">Above clouds</option></select></div><button id="free">Fly now　↗</button></div>
 <div class="eyebrow split">Missions <span>SELECT TO LAUNCH</span></div>
 <button id="sortie1"><i>01</i><div>Coastal survey<small>Cessna 172 · Fly through all three gates</small><span class="reward" id="reward1"></span></div><strong>›</strong></button>
 <button id="sortie2"><i>02</i><div>Dead stick<small>Cessna 172 · Engine failure · Glide to 36</small><span class="reward" id="reward2"></span></div><strong>›</strong></button>
 <button id="sortie3"><i>03</i><div>Storm front<small>Charter jet · One engine out · Land on 36</small><span class="reward" id="reward3"></span></div><strong>›</strong></button>
 <button id="sortie5"><i>04</i><div>Kestrel Run<small>Fighter · Five valley gates to carrier 74</small><span class="reward">Loaner jet · H to lower the hook</span></div><strong>›</strong></button>
 <div id="challenge"><button id="scoreRun"><span>Landing Challenge</span><span id="best"></span></button><div id="scores"></div></div></div></main>
+<div id="groundPanel"><button id="undercarriage" title="Toggle gear (G)">Gear UP</button><button id="launch">Takeoff power</button><button id="brakes">Brake</button></div>
 <div id="carrierControls"><button id="hookBtn">Hook ↑</button><button id="assist">Glide assist on</button></div><button id="smoke">Smoke off</button>
 <button id="homeBtn" title="Home" aria-label="Home"><svg viewBox="0 0 24 24"><path d="M3 11L12 3L21 11V21H15V14H9V21H3Z"/></svg></button>
 <div id="task"></div><div id="mach"></div>
@@ -99,4 +113,4 @@ body.crashReplay #results{display:none}
 <section><button id="yawL" aria-label="Left rudder">‹</button><span><small>Rudder</small><i id="ball"></i></span><button id="yawR" aria-label="Right rudder">›</button></section>
 <section><button id="noseDown" aria-label="Trim down">−</button><span><small>Trim</small><output id="trimVal"></output></span><button id="noseUp" aria-label="Trim up">+</button></section>
 </div><div id="stick"><div></div></div><input id="power" type="range" min="0" max="100"><article id="panel"></article>
-<script src="three.min.js"></script><script src="world.js?v=7"></script><script src="atmosphere.js"></script><script src="audio.js?v=7"></script><script src="callouts.js"></script><script src="runway.js?v=6"></script><script src="impact.js?v=4"></script><script src="cockpit.js?v=7"></script><script src="ops.js?v=7"></script><script src="coast.js?v=7"></script><script src="islands.js?v=6"></script><script src="carrier.js?v=7"></script><script src="flight.js?v=7"></script>
+<script src="three.min.js"></script><script src="world.js?v=8"></script><script src="atmosphere.js"></script><script src="audio.js?v=8"></script><script src="callouts.js"></script><script src="runway.js?v=8"></script><script src="impact.js?v=8"></script><script src="cockpit.js?v=8"></script><script src="ops.js?v=8"></script><script src="coast.js?v=8"></script><script src="islands.js?v=8"></script><script src="carrier.js?v=8"></script><script src="field.js?v=8"></script><script src="flight.js?v=8"></script>

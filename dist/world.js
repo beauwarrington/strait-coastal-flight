@@ -103,11 +103,11 @@ return 1.-.29*day*smoothstep(.62-cloud*.22,.81-cloud*.19,weatherMap(q))*smoothst
 // Periodic cellular volumes. Bake rounded lobes and finer billows once, then
 // let the GPU interpolate them continuously in all three spatial dimensions.
 function bakeCumulus(){
- const size=80,voxels=size**3,bytes=new Uint8Array(voxels*2)
+ const size=120,voxels=size**3,bytes=new Uint8Array(voxels*2)
  let state=2317
  const rng=()=>((state=state*16807%2147483647)/2147483647)
  for(let c=0;c<2;c++){
-  let cells=c?10:5,span=size/cells
+  let cells=c?13:5,span=size/cells
   for(let z=0;z<cells;z++)for(let y=0;y<cells;y++)for(let x=0;x<cells;x++){
    let cx=(x+.09+.82*rng())*span,cy=(y+.09+.82*rng())*span,cz=(z+.09+.82*rng())*span
    for(let k=floor(cz-span);k<=cz+span;k++)for(let j=floor(cy-span);j<=cy+span;j++){
@@ -142,46 +142,62 @@ vertexShader:`uniform mat4 unproject,basis;varying vec3 p;
 void main(){gl_Position=vec4(position.xy,0.,1.);
 p=mat3(basis)*(unproject*vec4(position.xy,1.,1.)).xyz;}`,
 fragmentShader:commonSource+cumulusSource+`uniform float samplesN;
+// Wind shear, rising thermals and independent erosion break up regular strata.
 float body(vec3 q,float h,float rangeM){
- vec3 local=vec3(q.xz-drift()-vec2(29.,-17.)*h,q.y).xzy;
- float field=texture2D(vapor,(local.xz+vec2(54.,-29.)*h)*.000106).r;
- float cover=field+.365*cloud-.689;
- if(cover<-.19)return 0.;
- vec2 lobes=puff(local*vec3(.00093,.00113,.00093)+vec3(.06*h,.0,.0));
- float top=.47+.47*lobes.r+.19*cover;
- float profile=smoothstep(.0,.101,h)*(1.-smoothstep(top-.22,top+.08,h));
- float mass=cover+.38*(lobes.r-.41)+.17*(lobes.g-.42);
- if(mass<-.14||profile<.001)return 0.;
- vec2 erosion=puff(local.yzx*.00364+vec3(.0035*tm,0.,0.));
- mass+=dot(erosion-vec2(.42),vec2(.112,.068))*(1.-smoothstep(2400.,6400.,rangeM));
- return smoothstep(-.085,.15,mass)*profile;
+ if(h<=0.||h>=1.)return 0.;
+ vec2 xz=q.xz-drift();
+ float field=texture2D(vapor,xz*.000106).r;
+ float cover=field+.345*cloud-.654;
+ if(cover<-.215)return 0.;
+ vec3 local=vec3(xz.x-h*52.,q.y,xz.y+h*19.);
+ vec2 warp=puff(local.zxy*.00052+vec3(.00056,-.00085,.00031)*tm);
+ local+=vec3(warp.x-.4,warp.y-.4,warp.x-warp.y)*vec3(98.,57.,64.);
+ vec2 lobes=puff(local*vec3(.00083,.00096,.00083)-vec3(.00019,.00093,.00014)*tm);
+ float top=.49+.39*lobes.r+.14*warp.x+.21*cover;
+ float floorH=.015+.118*warp.y+.05*lobes.g;
+ float profile=smoothstep(floorH,floorH+.135,h)*(1.-smoothstep(top-.19,min(.999,top+.1),h));
+ float mass=cover+.38*(lobes.r-.39)+.143*(lobes.g-.38)+.095*(warp.y-.38);
+ if(mass<-.17||profile<.001)return 0.;
+ vec2 curls=puff(local.yzx*.00254+vec3(-.0034,.0011,.00063)*tm);
+ mass+=dot(curls-vec2(.38),vec2(.111,.069))*(1.-smoothstep(1800.,6100.,rangeM));
+ if(rangeM<1750.&&mass<.18){
+  vec2 fine=puff(local.zxy*.00721+vec3(.0047,-.0026,-.0051)*tm);
+  mass+=dot(fine-vec2(.38),vec2(.058,.036))*(1.-smoothstep(690.,1750.,rangeM));
+ }
+ return smoothstep(-.113,.16,mass)*profile;
 }
 vec4 march(vec3 ray){
  vec3 d=normalize(ray);
- float y=abs(d.y)<.0001?.0001:d.y,deep=225.+cloud*160.;
+ float y=(d.y<0.?-1.:1.)*max(.00001,abs(d.y)),deep=225.+cloud*160.;
  float a=(base-cameraPosition.y)/y,b=a+deep/y;
  float nearD=max(0.,min(a,b)),farD=min(6400.,max(a,b));
  if(farD<=nearD)return vec4(0.);
- float stride=(farD-nearD)/samplesN;
- float jitter=n(floor(gl_FragCoord.xy));
+ float steps=min(samplesN,max(25.,ceil((farD-nearD)/9.)));
+ float stride=(farD-nearD)/steps;
+ // Interleaved gradient noise stays fixed across frames. Split long segments
+ // more finely at the eye when the pilot is passing through a bank.
+ float jitter=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+ float bias=.67*(1.-smoothstep(0.,790.,nearD))*smoothstep(410.,2300.,farD-nearD);
  float transmission=1.;vec3 rgb=vec3(0.);
  float forwardLight=max(0.,dot(d,sun));
  float phase=.32*pow(forwardLight,5.)+.84*pow(forwardLight,32.);
  vec3 warm=mix(vec3(1.,.985,.953),vec3(1.17,.77,.49),dusk);
- for(int i=0;i<56;i++){
-  if(float(i)>=samplesN)break;
-  float dist=nearD+(float(i)+.39+.22*jitter)*stride;
+ for(int i=0;i<84;i++){
+  if(float(i)>=steps)break;
+  float f=float(i)/steps;
+  float span=stride*(1.+bias*(2.*f+1./steps-1.));
+  float dist=nearD+f*(farD-nearD)*(1.-bias+bias*f)+span*(.06+.88*fract(jitter+float(i)*.618034));
   vec3 q=cameraPosition+d*dist;
   float h=clamp((q.y-base)/deep,0.,1.);
   float rho=body(q,h,dist);
   if(rho>.003){
-   float optical=1.-exp(-rho*min(stride,108.)*.026);
-   float shadow=body(q+sun*39.,h+sun.y*39./deep,dist)*.95
-              +body(q+sun*115.,h+sun.y*115./deep,dist)*1.5;
+   float optical=1.-exp(-rho*min(span,135.)*.023);
+   float shadow=body(q+sun*32.,h+sun.y*32./deep,dist)*.79
+              +body(q+sun*95.,h+sun.y*95./deep,dist)*1.24+body(q+sun*208.,h+sun.y*208./deep,dist)*1.48;
    float direct=exp(-shadow*1.13);
    vec3 ambient=mix(vec3(.327,.396,.505),vec3(.737,.803,.89),smoothstep(.02,.93,h));
    vec3 color=ambient*(.83+.19*exp(-shadow))+
-      warm*(.56*direct+phase*(.26+direct)*(.99-.58*rho)+.12*(1.-rho));
+      warm*(.51*direct+phase*(.21+direct)*(1.04-.68*rho)+.115*(1.-rho)+.065*exp(-shadow*.25));
    color=mix(color*(.10+.94*day),horizon(),1.-exp(-dist*.000135));
    rgb+=color*optical*transmission;transmission*=1.-optical;
    if(transmission<.012)break;
@@ -194,21 +210,21 @@ void main(){gl_FragColor=march(normalize(p)*12000.);}`}))
 cloudQuad.frustumCulled=false;skyPass.add(cloudQuad)
 function renderClouds(){
 cam.updateMatrixWorld();renderer.getDrawingBufferSize(screenSize)
-cloudQuad.material.uniforms.samplesN.value=quality<.54?30:quality<.85?44:56
-let ratio=Math.min(.72,Math.sqrt((quality<.54?140000:quality<.85?480000:860000)/(screenSize.x*screenSize.y)))
+cloudQuad.material.uniforms.samplesN.value=quality<.54?44:quality<.85?64:84
+let ratio=Math.min(.86,Math.sqrt((quality<.54?175000:quality<.85?540000:990000)/(screenSize.x*screenSize.y)))
 cloudTarget.setSize(Math.round(screenSize.x*ratio),Math.round(screenSize.y*ratio))
 renderer.setRenderTarget(cloudTarget);renderer.render(skyPass,cam);renderer.setRenderTarget(null)}
 const veil=`
 uniform sampler2D bankMap;uniform vec2 screen;
 vec3 clouds(vec3 bg,vec3 ray){
 float len=length(ray),r=ray.y/len;
-float y=abs(r)<.0001?.0001:r;
+float y=(r<0.?-1.:1.)*max(.00001,abs(r));
 float a=(base-cameraPosition.y)/y,b=a+(225.+cloud*160.)/y;
 float entry=max(0.,min(a,b)),exitD=min(6400.,max(a,b));
 if(len<=entry||exitD<=entry)return bg;
 float weight=smoothstep(0.,min(490.,exitD-entry),len-entry);
 vec2 uvCloud=gl_FragCoord.xy/screen;
-vec2 stepCloud=vec2(.76)/screen;
+vec2 stepCloud=vec2(1.08)/screen;
 vec4 vaporSample=texture2D(bankMap,uvCloud)*.44;
 vaporSample+=.14*(texture2D(bankMap,uvCloud+stepCloud)+texture2D(bankMap,uvCloud-stepCloud)
  +texture2D(bankMap,uvCloud+vec2(stepCloud.x,-stepCloud.y))+texture2D(bankMap,uvCloud+vec2(-stepCloud.x,stepCloud.y)));
@@ -234,15 +250,16 @@ c+=day*vec3(1.,.74,.45)*(.33*pow(g,7.)+.65*pow(g,130.)+2.*pow(g,1600.)+smoothste
 if(d.y>.003){
 // Sparse ice wisps sit above the cumulus layer.
 vec2 q=mat2(.85,.53,-.53,.85)*d.xz/(v+.085);
-vec2 streak=q*vec2(.032,.135)-airDrift*vec2(.000048,.000031);
+vec2 streak=q*.042-airDrift*vec2(.000038,.000027);
+streak+=.076*vec2(texture2D(vapor,streak*.57).r,texture2D(vapor,streak.yx*.72).r);
 float b=smoothstep(.52,.81,texture2D(vapor,streak+texture2D(vapor,q*.035).rg*.029).r)*smoothstep(.06,.38,v);
-c=mix(c,lightColor()*(day*.91+.06),b*.24);
+c=mix(c,lightColor()*(day*.91+.06),b*.115);
 float moon=max(dot(d,normalize(vec3(-.42,.24,-1.))),0.);
 c+=(1.-day)*(1.-b*.85)*(step(.997,n(floor(d.xy*810.)))*.6+vec3(.68,.82,1.)*(.23*pow(moon,80.)+smoothstep(.99972,.99982,moon)));
 }
 vec3 overcast=clouds(mix(c,horizon()*.83,cloud*.23),p-cameraPosition);
 float front=fb(d.xz/(v+.18)*3.+tm*.029);
-overcast=mix(overcast,vec3(.095,.15,.215)*(.43+front*1.54)+overcast*.18,storm);
+overcast=mix(overcast,vec3(.051,.079,.112)*(.53+front)+overcast*vec3(.35,.39,.45),storm);
 gl_FragColor=vec4(overcast+flashSky*vec3(.57,.71,1.)*(.19+1.3*pow(max(dot(d,boltDir),0.),9.)),1.);}`)
 sky.renderOrder=8
 // Nonuniform grid keeps short waves resolved near the aircraft.
@@ -358,7 +375,7 @@ float meadow=smoothstep(.73,.91,N.y)*smoothstep(7.,37.,h)*(1.-smoothstep(330.,54
 c=mix(c,vec3(.49,.455,.197),meadow*smoothstep(.48,.76,grain)*.51);
 float diffuse=max(0.,dot(N,sun));
 c*=vec3(.34,.425,.52)+diffuse*lightColor()*1.17*shade(p);
-c*=.8+.2*smoothstep(.25,.59,fb(p.xz*.0017+tm*.001));c*=.68+b*.24+n(q*.12)*.27;
+c*=.8+.2*smoothstep(.25,.59,fb(p.xz*.0017+tm*.001));c*=.68+b*.115+n(q*.12)*.27;
 if(h<.9)c=mix(vec3(.84,.96,.97),vec3(.04,.61,.61),smoothstep(.0,1.7,.9-h+b*1.2+sin(h*4.+tm)*.48));
 gl_FragColor=vec4(clouds(haze(c*(1.-.53*storm+flashSky)*cloudShadow(p)*(vec3(.14,.195,.29)*(1.-day)+day)+vec3(1.,.72,.37)*lantern(p),p-cameraPosition),p-cameraPosition),1.);}`
 const groundMeshes=[]

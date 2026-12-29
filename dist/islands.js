@@ -87,6 +87,45 @@ for(let s of [-1,1]){
  rod(fighterGear,alloy,V(x*s,-.4,z),V(x*s,-1.65,z),.066)
  oval(fighterGear,black,x*s,-1.66,z,.124,.26,.26)}
 }
+// Graphite skin, swept leading-edge extensions and articulated tail surfaces.
+const airfoilSkin=trimMat(0x647987,42,0x8398a7),iron=trimMat(0x253443,32),hotMetal=trimMat(0x776c61,61,0xb1aac1)
+let turbineGlow=[]
+loft(fighter,[[-7.76,.012,.012,.02],[-6.8,.241,.225,.044],[-5.67,.411,.397,.076]],iron)
+rod(fighter,alloy,V(0,.024,-7.5),V(0,.024,-8.24),.019)
+oval(fighter,airfoilSkin,0,.49,.91,.475,.266,3.91)
+for(let s of [-1,1]){
+ let nozzle=group(fighter,s*.61,0,6.305)
+ for(let j=0;j<18;j++){
+  let k=group(nozzle);k.rotation.z=2*PI*j/18
+  box(k,j%2?hotMetal:iron,0,.46,-.28,.15,.052,.71).rotation.x=.099
+  box(k,metal,0,.461,-.008,.13,.026,.035)
+ }
+ ring(nozzle,iron,0,0,.015,.403,.036)
+ let glow=new T.MeshBasicMaterial({color:0xff7738,transparent:true,opacity:.1,depthWrite:false,blending:T.AdditiveBlending})
+ turbineGlow.push(glow);front(nozzle,glow,0,0,.023,.37,.028);ring(nozzle,glow,0,0,.044,.317,.037)
+ wing(fighter,airfoilSkin,s*.52,s*2.11,-1.24,.68,5.83,2.44,.055,.087).position.y=.125
+ wing(fighter,iron,s*5.24,s*5.56,3.11,3.35,1.39,1.12,.01,.052).position.y=.15
+ rod(fighter,iron,V(s*5.48,.16,2.26),V(s*5.48,.16,4.23),.052)
+ oval(fighter,s>0?ledGreen:redMark,s*5.51,.18,3.44,.049,.068,.16)
+ for(let i=0;i<4;i++)rod(fighter,iron,V(s*(1.16+i*.94),.211,2.28+i*.34),V(s*(1.21+i*.94),.153,2.75+i*.29),.013)
+ rod(fighter,iron,V(s*1.32,.202,2.19),V(s*5.19,.228,3.497),.013)
+ rod(fighter,alloy,V(s*.81,.39,1.9),V(s*.91,.39,4.9),.023)
+ oval(fighter,airfoilSkin,s*.718,-.148,1.93,.604,.55,3.89)
+ box(fighter,iron,s*.887,-.21,-2.27,.78,.64,.12).rotation.z=s*.19
+ box(fighter,black,s*.887,-.207,-2.34,.65,.51,.043).rotation.z=s*.19
+ let keel=group(fighter,s*.86,0,0);keel.rotation.z=-s*.28
+ fin(keel,iron,[[3.92,2.78],[4.21,3.09],[5.01,3.09],[5.06,2.78]],.15)
+ fin(keel,0xe2a042,[[3.81,2.69],[3.89,2.76],[5.07,2.76],[5.09,2.69]],.15)
+ decal(keel,'107','#e9efe9',s*.087,2.27,4.46,.82,.33,s)
+ decal(keel,'STRAIT','#c3d2d9',s*.086,1.89,4.3,1.16,.19,s)
+ rod(keel,iron,V(s*.081,.51,4.66),V(s*.081,3.03,4.74),.016)
+ tube(fighter,iron,[[s*.01,.64,-4.54],[s*.48,.722,-3.66],[s*.551,.722,-2.8],[s*.41,.71,-1.67],[0,.625,-1.09]],.034)
+}
+for(let z of [-3.47,-1.96]){
+ let f=Math.sqrt(1-((z+2.8)/1.74)**2)
+ tube(fighter,iron,Array.from({length:15},(_,i)=>[.555*f*cos(i*PI/14),.66+.516*f*sin(i*PI/14),z]),.022)
+}
+
 const smokeTrail=new T.Group();scene.add(smokeTrail)
 let smokeIndex=0,smokeNext=0
 for(let i=0;i<170;i++){
@@ -101,7 +140,8 @@ function extrasReset(){
 function extraFlight(){
  for(let spin of spinners)spin.rotation.z=t*87
  if(chosenPlane===5){
-  fighterGear.visible=radioFeet<390&&spd<103
+  
+  for(let core of turbineGlow)core.opacity=.09+.23*thrust+.64*clamp((thrust-.84)*7)+.038*sin(57*t)
   fighterFlames.forEach((f,i)=>{f.material.opacity=clamp((thrust-.84)*7)*(.69+.11*sin(61*t+i));f.scale.z=(i%2?1.46:2.5)*(.91+.12*sin(t*44+i))})
  }
  if(chosenPlane!==4)return

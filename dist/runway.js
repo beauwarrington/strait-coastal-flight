@@ -91,36 +91,42 @@ function clearFlight(){
 quietVoice();clearImpact();lastSeverity=0;cueText('');landed=false;impactTime=-1;spoken.clear();nextWarning=nextChime=0;previousRA=Infinity;lastSpoken=-10;fire.visible=false;flash.intensity=0
 }
 function finalApproach(){
-let oldView=view;reset();view=oldView;practice=true;plane.position.set(0,54,650);bank=look=0;wind=0;turb=0;environment()
-spd=fast?65:36;throttle=fast?.29:.39;pitch=-.041;power.value=throttle*100
+let oldView=view;reset();view=oldView;practice=true;setFinal();environment()
 pause(false);ding();message('RWY 36 · Approach assist on · Steer to take control')
 }
 function monitor(dt){
-let {x,y,z}=plane.position,base=fast?1.92:1.68
-let strip=abs(x)<=26&&abs(z+1050)<=720
+let {x,y,z}=plane.position,base=clearance()
+let strip=abs(x)<=27&&abs(z+1050)<=720
+let shoulder=abs(x)<=49&&abs(z+1050)<=757
 let ground=strip?deck:Math.max(0,height(x,z))
 let track=cos(heading)>=0?1:-1
-let lateral=abs(spd*sin(heading-slip)+windNow*.514)
-let slopeOK=lateral<(fast?10:7.5)&&vertical>=-(fast?5.4:4.9)&&pitch>=-.165&&pitch<.255
-let level=abs(bank)<(fast?.22:.265)
-let aligned=abs(sin(heading))<.32
-let runwayZone=abs(x)<58&&abs(z+1050)<1830&&aligned
-let approach=runwayZone&&(strip||(z+1050)*track>0)
+let lateral=spd*sin(heading-slip)*cos(gamma)+windNow*.514
+let aligned=abs(sin(heading))<.44
+let approach=abs(x)<92&&abs(z+1050)<2250&&aligned&&(shoulder||(z+1050)*track>0)
 let ra=Math.max(0,(y-base-(approach?Math.max(deck,ground):ground))*3.28084)
 radioFeet=ra
-let speedOK=spd>=(fast?45:19)&&spd<=(fast?88:51)
-let safe=approach&&slopeOK&&level&&speedOK
-if(fast&&!gear.visible&&ra<380){clack();tone(145,74,.77,.086,.1,'triangle');tone(185,90,.12,.1,.75)}
-gear.visible=ra<380
+let ref=vFinal[chosenPlane],sink=Math.max(0,-vertical)
+let safe=approach&&abs(bank)<.33&&abs(lateral)<(fast?15:10)&&sink<(fast?7.8:6.7)&&pitch>-.19&&pitch<.33&&spd<ref*1.54&&spd>ref*.5
+let onWater=chosenPlane===3&&!shoulder&&height(x,z)<-1
+if(onWater&&gearPos<.1&&sink<5.3&&abs(bank)<.25)safe=true
 if((x< -98&&x> -142&&abs(z+1050)<165&&y<deck+(hypot(x+109,z+1003)<9?39:14))||(abs(x-810)<20&&abs(z+665)<108&&y<13)){explode();return true}
-if(strip&&y<=deck+base+.025&&safe){
-landingData={sink:abs(vertical),x,z,angle:Math.acos(clamp(cos(heading),-1,1))*180/PI,knots:spd*1.944}
-runwayDir=track;runwayEnd=track>0?36:18;touchTime=t
-rollHeading=Math.atan2(sin(heading)*track,cos(heading)*track)
-rollPitch=pitch;rollBank=bank
-landed=true;practice=false;plane.position.y=deck+base;vertical=throttle=0;power.value=0;radioFeet=0
-cueText('TOUCHDOWN  ·  RWY '+runwayEnd,2200);tone(110,37,.5,.22);tone(830,290,.17,.045,.03);return true}
-if(chosenPlane===3&&!strip&&y<=1.77&&height(x,z)<-1&&spd>=23&&spd<=42.2&&vertical>=-3.2&&abs(bank)<.17&&pitch>=-.08&&pitch<.24){
+if(shoulder&&y<=ground+base+.035&&vertical<=.3){
+ let load=(sink/(fast?8.9:7.7))**2+(abs(bank)/.415)**2+(abs(lateral)/(fast?24:17))**2
+ load+=(Math.max(0,-pitch-.075)/.2)**2+(Math.max(0,pitch-.22)/.21)**2+(Math.max(0,spd/ref-1.24)/.5)**2
+ if(load>1.46||!aligned||abs(bank)>.395||sink>(fast?9.1:8.1)){
+  explode();$('note').innerText=sink>6?'Hard impact · Ease the nose up before touchdown':'Unstable touchdown · Level the wings and align with the runway';return true
+ }
+ landingData={sink,x,z,angle:Math.acos(clamp(cos(heading),-1,1))*180/PI,knots:spd*1.944}
+ runwayDir=track;runwayEnd=track>0?36:18;touchTime=t
+ rollHeading=Math.atan2(sin(heading)*track,cos(heading)*track)
+ rollPitch=pitch;rollBank=bank;settleSpeed=sink;sideSpeed=lateral
+ belly=retractable()&&gearPos<.985;rough=!strip
+ bounceSpeed=belly?0:Math.max(0,sink-2.5)*.54;bounceHeight=0
+ landed=true;practice=false;plane.position.y=ground+base;vertical=throttle=0;power.value=0;radioFeet=0
+ cueText((belly?'GEAR-UP SLIDE':rough?'GRASS SHOULDER':sink>3.8?'FIRM TOUCHDOWN':'TOUCHDOWN')+'  ·  RWY '+runwayEnd,2300)
+ tone(110,37,.43,.1+.033*sink);tone(1030,289,.24,.064,.028,'triangle');return true
+}
+if(onWater&&y<=1.82&&gearPos<.16&&spd<=51&&sink<5.7&&abs(bank)<.26&&pitch>-.16&&pitch<.34){
  splashdown=landed=true;vertical=throttle=0;power.value=0;plane.position.y=1.59;cueText('WATER LANDING',2300);tone(94,35,.56,.115);return true}
 if(y<=ground+base||hypot(x-247,z-200)<10&&y<beacon.position.y+62){explode();return true}
 let future=0
@@ -143,17 +149,42 @@ previousRA=ra
 if(!danger&&spd<(fast?54:25)&&t>nextChime){tone(650,620,.48,.08);nextChime=t+2}
 return false}
 function rollout(dt){
-let pos=plane.position,age=t-touchTime
-let distance=Math.max(0,(pos.z+1050)*runwayDir+720)
-let braking=Math.max(fast?4.45:3.35,spd*spd/Math.max(2,2*(distance-6)))
-spd=Math.max(0,spd-dt*braking)
-pos.z-=runwayDir*Math.min(distance,dt*spd)
-pos.x*=Math.exp(-dt*.19*clamp(spd/12))
-let settle=Math.exp(-age*3.4)
-heading=(runwayDir>0?0:PI)+rollHeading*settle;pitch=rollPitch*settle;bank=rollBank*settle
-pos.y=deck+(fast?1.92:1.68)-.125*Math.sin(age*13)*settle
-power.value=0
-if(spd<.4){spd=0;pause(true);ding();$('note').innerText='Landed · North Haven, runway '+runwayEnd;fly.innerText='Fly again'}}
+ let pos=plane.position,age=t-touchTime
+ let distance=(pos.z+1050)*runwayDir+720
+ if(bounceSpeed>0||bounceHeight>0){
+  bounceSpeed-=9.81*dt;bounceHeight+=bounceSpeed*dt
+  if(bounceHeight<=0){bounceHeight=bounceSpeed=0;tone(92,42,.22,.11)}
+ }
+ let braking=belly?5.8:rough?3.8:clamp(spd*spd/Math.max(5,2*(distance-55)),fast?2.8:1.72,5.7)
+ if(brakeHeld||keys.KeyB)braking=6.3
+ let contact=bounceHeight>.01?0:clamp(age*1.8)
+ spd=Math.max(0,spd-dt*(braking*contact+.00022*spd*spd+.12))
+ thrust*=exp(-dt*2.2)
+ let steer=clamp((keys.KeyE||keys.ArrowRight||keys.KeyD||0)-(keys.KeyQ||keys.ArrowLeft||keys.KeyA||0)+pedal+sx,-1,1)
+ sideSpeed=mix(sideSpeed,steer*Math.min(4,spd*.34),1-exp(-dt*contact*4.4))
+ pos.x+=sideSpeed*dt;pos.z-=runwayDir*dt*spd
+ let settle=exp(-age*3.8)
+ heading=(runwayDir>0?0:PI)+rollHeading*settle+runwayDir*steer*.065
+ pitch=rollPitch*exp(-Math.max(0,age-.35)*2.8);bank=rollBank*settle
+ rough=abs(pos.x)>27||distance<0
+ pos.y=deck+clearance()+bounceHeight-(belly?.98*(1-settle):0)-Math.min(.22,.043*settleSpeed)*sin(age*14)*settle
+ loadG=1+settleSpeed*.3*settle;aoa=0
+ if(distance< -34||abs(pos.x)>58){
+  spd=0;pause(true);if(mission)finishMission(false,'Runway excursion · Touch down earlier and hold B to brake.')
+  else $('note').innerText='Runway excursion · Try again';return
+ }
+ if(spd<.4){
+  spd=0
+  if(mission){if(belly||rough)finishMission(false,belly?'Gear-up landing':'Stopped off the runway');else missionStep();return}
+  pause(true);ding();$('note').innerText=(belly?'Gear-up landing':rough?'Stopped on grass':'Landed')+' · North Haven, runway '+runwayEnd;fly.innerText='Fly again'
+ }
+}
+function groundShake(){
+ if(!onRoll&&!landed)return
+ let jolts=landed?settleSpeed*exp(-Math.max(0,t-touchTime)*5):0
+ cam.translateY((.003*clamp(spd/36)*(rough||belly?4:1)+.011*jolts)*sin(t*66))
+ cam.rotateX(-.009*jolts*sin(t*17))
+}
 const fire=group(scene),flash=new T.PointLight(0xff7d22,0,85,1.4),pieces=[]
 fire.add(flash);flash.position.y=4;fire.visible=false
 for(let i=0;i<152;i++){
