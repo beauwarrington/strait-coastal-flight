@@ -1,6 +1,19 @@
 // North Haven, runway 36 / 18. Local coordinates are metres.
 const deck=6.16,field=group(scene,0,deck,-1050)
 const stripe=new T.MeshBasicMaterial({color:0xd5d7ce}),asphalt=new T.MeshLambertMaterial({color:0x303439})
+// Seeded aggregate and parallel touchdown rubber streaks.
+{
+ let c=document.createElement('canvas');c.width=512;c.height=2048
+ let ctx=c.getContext('2d'),pixels=ctx.createImageData(c.width,c.height),seedRoad=867
+ for(let i=0;i<pixels.data.length;i+=4){
+  seedRoad=seedRoad*16807%2147483647
+  let x=(i/4)%512-256,y=floor(i/2048)
+  let v=218+36*seedRoad/2147483647-49*exp(-((abs(x)-21)**2)/290)*(sin(y*.011+x*.72)*.33+.67)
+  pixels.data.set([v,v,v,255],i)
+ }
+ ctx.putImageData(pixels,0,0)
+ asphalt.map=new T.CanvasTexture(c);asphalt.map.wrapT=T.RepeatWrapping;asphalt.map.repeat.y=7;asphalt.map.anisotropy=8
+}
 box(field,asphalt,0,-.12,0,54,.24,1440)
 function mark(x,z,w,l){box(field,stripe,x,.019,z,w,.032,l)}
 for(let side of [-1,1]){

@@ -1,14 +1,14 @@
 const T=THREE,V=(...a)=>new T.Vector3(...a),scene=new T.Scene,cam=new T.PerspectiveCamera(53,1,.15,26000),renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'})
 document.body.prepend(renderer.domElement)
 let quality=1,elapsedBudget=0,sampleCount=0
-function resize(){cam.aspect=innerWidth/innerHeight;cam.fov=cam.aspect<1?69:53;cam.updateProjectionMatrix();renderer.setPixelRatio(Math.min(2,devicePixelRatio*1.16,Math.sqrt(3150000/(innerWidth*innerHeight)))*quality);renderer.setSize(innerWidth,innerHeight)}
+function resize(){cam.aspect=innerWidth/innerHeight;cam.fov=cam.aspect<1?69:53;cam.updateProjectionMatrix();renderer.setPixelRatio(Math.min(3,Math.max(1.45,devicePixelRatio*1.22),Math.sqrt(8294400/(innerWidth*innerHeight)))*quality);renderer.setSize(innerWidth,innerHeight)}
 onresize=resize;resize()
 function adaptQuality(ms){
 if(document.hidden||ms<=0)return
 elapsedBudget+=Math.min(ms,150);sampleCount++
 if(sampleCount<14||elapsedBudget<1400)return
 let avg=elapsedBudget/sampleCount,old=quality
-if(avg>43)quality=Math.max(.8,quality-.08)
+if(avg>43)quality=Math.max(.66,quality-.08)
 else if(avg<20&&sampleCount>65)quality=Math.min(1,quality+.035)
 sampleCount=elapsedBudget=0
 if(old!==quality)resize()
@@ -114,7 +114,7 @@ void main(){gl_FragColor=march(normalize(p)*12000.);}`}))
 cloudQuad.frustumCulled=false;skyPass.add(cloudQuad)
 function renderClouds(){
 renderer.getDrawingBufferSize(screenSize)
-let ratio=Math.min(.52*quality,Math.sqrt(250000/(screenSize.x*screenSize.y)))
+let ratio=Math.min(.68*quality,Math.sqrt(940000/(screenSize.x*screenSize.y)))
 cloudTarget.setSize(Math.round(screenSize.x*ratio),Math.round(screenSize.y*ratio))
 renderer.setRenderTarget(cloudTarget);renderer.render(skyPass,cam);renderer.setRenderTarget(null)}
 const veil=`
@@ -197,11 +197,25 @@ float bank=texture2D(vapor,p.xz*.00029).r;
 vec3 deep=mix(vec3(.014,.123,.186),vec3(.008,.317,.362),bank);
 vec3 c=mix(deep,vec3(.058,.607,.56),shoal*.89)*(.91+.18*w);
 vec3 skyLight=mix(horizon(),vec3(.13,.35,.55),smoothstep(.02,.72,r.y));
+// Project the reflected view ray through moving clouds and the coastal height field.
+vec2 cloudHit=p.xz+r.xz*clamp((base+90.)/max(.035,r.y),0.,7200.);
+float cover=smoothstep(.60-cloud*.30,.81-cloud*.30,weatherMap(cloudHit));
+skyLight=mix(skyLight,vec3(.91,.92,.94)*lightColor(),cover*.69*smoothstep(.015,.28,r.y));
 float hills=0.;
-for(int i=1;i<=6;i++){
-float s=float(i*i)*57.;
-hills=max(hills,smoothstep(-.06,.13,ground(p.xz+r.xz*s)/s-r.y)*exp(-s*.00046));}
-c=mix(c,mix(skyLight,vec3(.095,.17,.16),hills),.05+fr*.83)*(.72+.28*occ);
+vec3 reflectedCliff=vec3(.09,.16,.15);
+for(int i=1;i<=11;i++){
+float s=float(i*i)*21.;
+vec2 hit=p.xz+r.xz*s;
+float h=ground(hit);
+float weight=smoothstep(-.024,.026,h/s-r.y)*exp(-s*.00038);
+reflectedCliff=mix(reflectedCliff,mix(vec3(.055,.135,.115),vec3(.38,.40,.27),n(hit*.009)),max(0.,weight-hills));
+hills=max(hills,weight);}
+vec3 toLamp=tower-p;
+float along=max(0.,dot(toLamp,r));
+float lampMiss=length(toLamp-r*along);
+skyLight+=vec3(1.,.74,.39)*exp(-lampMiss/6.)*2.4;
+
+c=mix(c,mix(skyLight,reflectedCliff,hills),.085+fr*.86)*(.72+.28*occ);
 c+=vec3(1.,.84,.63)*(.24*pow(sp,20.)+.59*pow(sp,510.)+1.25*pow(sp,3200.))*(1.-cloud)*occ;
 float froth=texture2D(vapor,p.xz*.012-vec2(.012,.028)*tm).r;
 float ridge=sea.x*.65+.19*sin(dot(p.xz,vec2(.067,.66))-tm*2.57+w*3.)+.8*(w-.5)+.38*(froth-.5);
@@ -226,6 +240,14 @@ vec3 rock=mix(vec3(.17,.175,.19),vec3(.67,.64,.56),.51*a+.23*b+.26*seams);
 vec3 c=mix(rock,grass,smoothstep(.63,.87,N.y+(a-.5)*.39));
 c=mix(c,vec3(.97,.98,1.),smoothstep(605.,795.,h+a*160.+N.y*180.));
 c=mix(vec3(.86,.76,.55),c,smoothstep(1.,6.,h+b*3.));
+float closeDetail=1.-smoothstep(35.,550.,distance(p,cameraPosition));
+vec2 stone=vec2(q.x+.38*q.y,h*3.+q.y*.23+seams*7.);
+float strata=n(stone*.36)*.6+n(stone*1.55)*.4;
+float grain=texture2D(vapor,q*.032).r;
+float blade=n(q*vec2(5.,2.6));
+float relief=mix(strata,grain*.68+blade*.32,smoothstep(.6,.85,N.y));
+c*=1.+(relief-.5)*(.34+.72*closeDetail);
+c+=vec3(.08,.065,.036)*smoothstep(.61,.81,grain)*N.y;
 float diffuse=max(0.,dot(N,sun));
 c*=vec3(.34,.425,.52)+diffuse*lightColor()*1.17*shade(p);
 c*=.8+.2*smoothstep(.25,.59,fb(p.xz*.0017+tm*.001));c*=.68+b*.24+n(q*.12)*.27;
@@ -317,9 +339,34 @@ function loft(g,sections,col){let v=[],idx=[]
 sections.forEach(([z,w,h,y],i)=>{for(let j=0;j<80;j++){let a=j*PI/40;v.push(w*cos(a),y+h*sin(a),z);let k=i*80+j,l=i*80+(j+1)%80;if(i)idx.push(k,k-80,l,l,k-80,l-80)}})
 let geo=new T.BufferGeometry;geo.setAttribute('position',new T.Float32BufferAttribute(v,3));geo.setIndex(idx);geo.computeVertexNormals();return mesh(g,geo,col,0,0,0)}
 function fin(g,c,pts,w){let s=new T.Shape;pts.forEach(([z,y],i)=>i?s.lineTo(-z,y):s.moveTo(-z,y));s.closePath();let m=mesh(g,new T.ExtrudeGeometry(s,{depth:w,bevelSize:.015,bevelThickness:.015,bevelSegments:2}),c,-w/2,0,0);m.rotation.y=PI/2;return m}
+const hinges=[]
+function moveSurfaces(){
+ for(let h of hinges){
+  let {m,source,angle}=h,a=angle()
+  if(abs(a-h.last)<.001)continue
+  h.last=a
+  let pos=m.geometry.attributes.position
+  for(let [i,x,y,z,offset] of source)pos.setXYZ(i,x,y-offset*sin(a),z+offset*(cos(a)-1))
+  pos.needsUpdate=true;m.geometry.computeVertexNormals()
+ }
+}
 function wing(g,c,base,tip,a,b,chord,end,up=0,thick=.12){let geo=new T.BufferGeometry,vs=[],ix=[]
 for(let i=0;i<=32;i++){let t=i/32;for(let j=0;j<64;j++){let r=j*PI/32;vs.push(mix(base,tip,t),up*t+sin(r)*thick*(1-.55*t)*(1-.33*cos(r)),mix(a,b,t)+cos(r)*mix(chord,end,t)*.5);let k=i*64+j,l=i*64+(j+1)%64;if(i)ix.push(k,l,k-64,l,l-64,k-64)}}
-geo.setAttribute('position',new T.Float32BufferAttribute(vs,3));geo.setIndex(ix);if(tip<0){for(let i=0;i<ix.length;i+=3){let a=ix[i];ix[i]=ix[i+1];ix[i+1]=a}geo.setIndex(ix)}geo.computeVertexNormals();let m=mesh(g,geo,c,0,0,0);m.material.side=T.DoubleSide;return m}
+geo.setAttribute('position',new T.Float32BufferAttribute(vs,3));geo.setIndex(ix);if(tip<0){for(let i=0;i<ix.length;i+=3){let a=ix[i];ix[i]=ix[i+1];ix[i+1]=a}geo.setIndex(ix)}geo.computeVertexNormals();let m=mesh(g,geo,c,0,0,0);m.material.side=T.DoubleSide
+if(!base){
+ let tail=abs(tip)<4
+ for(let outer of (tail?[false]:[false,true])){
+  let source=[]
+  for(let i=0;i<vs.length;i+=3){
+   let [x,y,z]=vs.slice(i,i+3),u=x/tip
+   if(u<.12||u>.968||(!tail&&outer!==(u>.62)))continue
+   let offset=z-mix(a,b,u)-mix(chord,end,u)*(tail?.14:.205)
+   if(offset>0)source.push([i/3,x,y,z,offset])
+  }
+  hinges.push({m,source,last:99,angle:()=>tail?-elevator*.42:outer?-Math.sign(tip)*aileron*.38:flaps*rad})
+ }
+}
+return m}
 loft(cessna,[[-3,.02,.02,0],[-2.84,.44,.43,0],[-2.4,.59,.54,0],[-1.55,.65,.59,0],[-.84,.72,.82,.1],[.62,.72,.82,.1],[1.48,.55,.54,.13],[2.5,.34,.32,.22],[4.85,.1,.14,.38],[5,0,0,.4]],paint)
 oval(cessna,glass,0,.45,.06,.745,.59,1.5)
 oval(cessna,glass,0,.47,.8,.61,.43,.73).rotation.x=.27
@@ -359,3 +406,31 @@ for(let [g,w,y,z] of [[jet,7.7,.15,2.5],[cessna,5.51,1.12,-.06]])oval(g,new T.Me
 let strobe=oval(cessna,lamp,0,2.08,4.8,.06,.071,.071)
 let drops=new Float32Array(4200);for(let i=0;i<drops.length;i+=6){for(let j=0;j<3;j++)drops[i+j]=drops[i+3+j]=rand()*70-35;drops[i+4]+=.86;drops[i+5]-=.34}
 let rainGeo=new T.BufferGeometry;rainGeo.setAttribute('position',new T.BufferAttribute(drops,3));let rain=new T.LineSegments(rainGeo,new T.LineBasicMaterial({color:0xbad1e7,transparent:true,opacity:.38}));scene.add(rain)
+
+// Rudders hinge about the vertical stabilizers' trailing edges.
+const rudderPivots=[]
+for(let [body,z,y,h,w,c] of [[cessna,4.94,.49,1.48,.34,paint],[jet,7.17,.95,2.49,.5,navy]]){
+ let pivot=group(body,0,y,z)
+ fin(pivot,c,[[-.035,0],[.05,h],[w*.78,h],[w,.13]],.074)
+ fin(pivot,body===jet?0xcfa45c:white,[[0,h*.72],[w*.86,h*.72],[w*.84,h*.81],[0,h*.81]],.08)
+ rudderPivots.push(pivot)
+}
+// Environment highlights follow surface normals, viewing angle and time of day.
+const coated=new Set()
+plane.traverse(o=>{
+ let mat=o.material
+ if(!mat?.isMeshPhongMaterial||coated.has(mat))return
+ coated.add(mat)
+ mat.onBeforeCompile=program=>{
+  Object.assign(program.uniforms,{day:U.day,dusk:U.dusk,sun:U.sun,gloss:{value:mat===glass?.82:.22}})
+  program.fragmentShader='uniform float day,dusk,gloss; uniform vec3 sun;\n'+program.fragmentShader.replace('#include <opaque_fragment>',`
+   vec3 refl=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
+   float fres=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),4.);
+   vec3 env=mix(vec3(.035,.095,.082),mix(vec3(.72,.85,1.),vec3(.065,.28,.61),smoothstep(0.,.84,refl.y)),smoothstep(-.07,.055,refl.y));
+   env+=vec3(1.,.68,.28)*dusk*exp(-abs(refl.y)*6.);
+   env+=vec3(3.,2.45,1.72)*pow(max(0.,dot(refl,sun)),175.);
+   outgoingLight=mix(outgoingLight,env*(.08+day),gloss*(.31+.69*fres));
+   #include <opaque_fragment>
+  `)
+ }
+})

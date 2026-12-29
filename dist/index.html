@@ -11,11 +11,27 @@
 body.inside header{justify-content:flex-end;top:2.5%}body.inside header button{background:#121a22a8}body.inside footer{bottom:2.3%}body.inside #landing{bottom:calc(2.3% + 55px)}
 body.inside.active #fly{font-size:0;gap:0;width:43px;height:43px;padding:0;border-radius:50%}
 @media(max-width:540px){body.inside header{justify-content:center}body.inside #stick,body.inside #power{bottom:43%}}
+#surfaces{display:none;position:absolute;bottom:calc(5% + 89px);left:50%;transform:translateX(-50%);gap:6px}
+.active #surfaces{display:flex}
+#surfaces section{display:flex;align-items:center;background:#071b28cf;border:1px solid #ffffff36;border-radius:13px;padding:2px;backdrop-filter:blur(12px)}
+#surfaces button{border:0;background:transparent;border-radius:10px;height:38px;width:36px;padding:0;font:20px Arial;color:#ffcc78}
+#surfaces button:active,#surfaces button:hover{background:#ffffff26}
+#surfaces span{min-width:54px;text-align:center;font:13px monospace}
+#surfaces small{font-size:9px;letter-spacing:1px;margin-bottom:3px}
+#ball{display:block;background:#fff;border-radius:50%;width:8px;height:8px;margin:5px auto;box-shadow:0 0 5px #aee}
+@media(max-width:760px){#surfaces{bottom:calc(3% + 136px);gap:2px}#surfaces span{min-width:43px;font-size:11px}#surfaces button{width:31px}}
+@media(max-height:540px){#surfaces{bottom:calc(3% + 65px)}#surfaces button{height:32px}}
+@media(max-width:800px) and (min-height:541px){body.active #stick,body.active #power{bottom:calc(3% + 196px)}}
+@media(max-width:365px){#surfaces button{width:27px}#surfaces span{min-width:39px}}
 </style>
 <div id="shade"></div>
 <header><div class="row" id="brand"><svg viewBox="0 0 50 40"><path d="M0 5h50L25 37l-5-7 15-18H6zm9 11h19l-5 6h-9z"/></svg><div><b>STRAIT</b><small>Flight Simulator</small></div></div>
 <div class="row"><button id="weather" title="Conditions"></button><button id="inspect" title="Focus instruments (F)" aria-label="Focus instruments"><svg viewBox="0 0 24 24"><path d="M4 19a10 10 0 1 1 16 0ZM12 14l5-6M5 12h2m10 0h2M12 5v2"/><circle cx="12" cy="14" r="1.4"/></svg></button><button id="viewBtn" title="Switch camera · Cockpit (C)"></button><button id="sound" title="Engine audio"></button><button id="help" title="Controls"></button></div></header>
 <div id="compass"><div id="tape"></div><div id="hdg">000°</div></div><div id="note"></div>
 <button id="landing">↘　Practice landing · RWY 36</button><footer><button id="craft"></button><div class="bar"><div><small>Airspeed</small><strong id="speed"></strong><em>KT</em></div><div><small>Altitude</small><strong id="alt"></strong><em>FT</em></div><div><small>Vertical</small><strong id="vs"></strong><em>FPM</em></div><div><small>Throttle</small><strong id="th"></strong><em>%</em></div></div><button id="fly"></button></footer>
-<div id="stick"><div></div></div><input id="power" type="range" min="0" max="100"><article id="panel"></article>
-<script src="three.min.js"></script><script src="world.js"></script><script src="atmosphere.js"></script><script src="audio.js"></script><script src="callouts.js"></script><script src="runway.js"></script><script src="impact.js"></script><script src="cockpit.js"></script><script src="flight.js"></script>
+<div id="surfaces">
+<section><button id="lessFlap" aria-label="Retract flaps">−</button><span><small>Flaps</small><output id="flapVal"></output></span><button id="moreFlap" aria-label="Extend flaps">+</button></section>
+<section><button id="yawL" aria-label="Left rudder">‹</button><span><small>Rudder</small><i id="ball"></i></span><button id="yawR" aria-label="Right rudder">›</button></section>
+<section><button id="noseDown" aria-label="Trim down">−</button><span><small>Trim</small><output id="trimVal"></output></span><button id="noseUp" aria-label="Trim up">+</button></section>
+</div><div id="stick"><div></div></div><input id="power" type="range" min="0" max="100"><article id="panel"></article>
+<script src="three.min.js"></script><script src="world.js?v=2"></script><script src="atmosphere.js"></script><script src="audio.js"></script><script src="callouts.js"></script><script src="runway.js?v=2"></script><script src="impact.js"></script><script src="cockpit.js"></script><script src="flight.js?v=2"></script>

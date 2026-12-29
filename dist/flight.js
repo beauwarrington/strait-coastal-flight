@@ -15,25 +15,25 @@ rain.visible=weather===3
 $('weather').innerHTML=(weather?path('M7 19a5 5 0 0 1-1-10 6 6 0 0 1 12 1 4.5 4.5 0 0 1 0 9Z'):sunIcon)+'<span>'+conditions[weather]+'　'+clock()+'</span>'}
 function clock(){return String(floor(time)).padStart(2,'0')+':'+String(Math.round(time%1*60)).padStart(2,'0')}
 function pause(on){stopPreview();if(on)quietVoice();playing=!on;document.body.classList.toggle('active',playing);fly.innerHTML=playing?path('M8 5v14m8-14v14')+'Pause':(crash?'Try again':t?'Resume':'Start flight')+path('M4 12h16m-7-7 7 7-7 7');panel.innerHTML='';sx=sy=0;stick.firstChild.style.transform='';keys={}}
-function reset(){clearFlight();practice=false;clearTimeout(notifyTimer);crash=false;t=0;heading=pitch=vertical=0;bank=.21;plane.position.set(0,162,700);look=.035;tilt=0;view=0;throttle=.68;spd=fast?119:54;power.value=68;pause(true);$('note').innerText='';$('craft').innerHTML=path('M11 3Q12 0 13 3l1 6 8 5v2l-8-2-1 5 3 2v1l-4-1-4 1v-1l3-2-1-5-8 2v-2l8-5Z')+'<div><small>Aircraft</small>'+names[+fast]+'</div>'+path('m7 10 5 5 5-5')}
+function reset(){clearFlight();practice=false;clearTimeout(notifyTimer);crash=false;t=0;heading=pitch=vertical=0;bank=.21;plane.position.set(0,162,700);look=.035;tilt=0;view=0;throttle=.68;spd=fast?119:54;power.value=68;configureFlight();pause(true);$('note').innerText='';$('craft').innerHTML=path('M11 3Q12 0 13 3l1 6 8 5v2l-8-2-1 5 3 2v1l-4-1-4 1v-1l3-2-1-5-8 2v-2l8-5Z')+'<div><small>Aircraft</small>'+names[+fast]+'</div>'+path('m7 10 5 5 5-5')}
 function toggle(){if(crash||landed&&!spd)reset();pause(playing);if(playing)ding()}
 fly.onclick=toggle
 function openMenu(title,content){stopPreview();clack();
 if(panel.innerHTML&&panel.dataset.title===title){panel.innerHTML='';return}
 panel.dataset.title=title;panel.innerHTML='<div class="row"><h2>'+title+'</h2><button id="close">✕</button></div>'+content;$('close').onclick=()=>panel.innerHTML=''}
 function choices(arr,i){return '<div class="row" style="flex-wrap:wrap">'+arr.map((s,j)=>'<button class="'+(i===j?'selected':'')+'" data-choice="'+j+'">'+s+'</button>').join('')+'</div>'}
-$('craft').onclick=()=>{openMenu('Aircraft',choices(names,+fast)+'<p>Fly low and slow in the red high-wing Cessna, or cover more coastline in the twin-engine jet.</p>');panel.querySelectorAll('[data-choice]').forEach(b=>b.onclick=()=>{fast=!!+b.dataset.choice;jet.visible=fast;cessna.visible=!fast;panel.innerHTML='';if(landed||crash||practice){reset();return}spd=fast?119:54;$('craft').querySelector('div').lastChild.textContent=names[+fast]})}
+$('craft').onclick=()=>{openMenu('Aircraft',choices(names,+fast)+'<p>Fly low and slow in the red high-wing Cessna, or cover more coastline in the twin-engine jet.</p>');panel.querySelectorAll('[data-choice]').forEach(b=>b.onclick=()=>{fast=!!+b.dataset.choice;jet.visible=fast;cessna.visible=!fast;panel.innerHTML='';if(landed||crash||practice){reset();return}spd=fast?119:54;configureFlight();$('craft').querySelector('div').lastChild.textContent=names[+fast]})}
 $('weather').onclick=()=>{let controls=[['Time of day',time,23.75,.25,clock()],['Crosswind',wind,40,1,wind+' kt'],['Turbulence',turb,100,1,turb+'%'],['Visibility',visibility,100,1,visibility+'%'],['Cloud base',cloudBase,4000,50,cloudBase+' ft']]
 openMenu('Conditions','<label>Weather</label>'+choices(conditions,weather)+controls.map(([name,v,max,step,txt],i)=>'<label>'+name+'<output>'+txt+'</output></label><input type="range" aria-label="'+name+'" min="'+(i===4?500:0)+'" max="'+max+'" step="'+step+'" value="'+v+'">').join('')+'<button id="cloudFlight" style="margin-top:14px">Fly above clouds</button>')
 if($('cloudFlight'))$('cloudFlight').onclick=()=>{reset();plane.position.y=U.base.value+225+U.cloud.value*160+125;look=.14;tilt=.33;bank=.08;message('Above the clouds · Start flight, then pitch down to descend')}
 panel.querySelectorAll('[data-choice]').forEach(b=>b.onclick=()=>{weather=+b.dataset.choice;panel.querySelectorAll('[data-choice]').forEach(el=>el.classList.toggle('selected',el===b));environment()})
 panel.querySelectorAll('input').forEach((el,i)=>el.oninput=()=>{let v=+el.value;if(i===0)time=v;if(i===1)wind=v;if(i===2)turb=v;if(i===3)visibility=v;if(i===4)cloudBase=v;el.previousSibling.firstElementChild.innerText=i===0?clock():v+(i===1?' kt':i===4?' ft':'%');environment()})}
-$('help').onclick=()=>{openMenu('Flight controls','<p>↑ / W · Nose down<br>↓ / S · Nose up<br>← → / A D · Bank to turn<br>Q / E · Rudder<br>Shift / + · Increase throttle<br>Ctrl / − · Reduce throttle<br>C · Cockpit / chase　 Space · Pause<br>R · Restart　 L · Practice landing</p><p>Drag to look around. In the cockpit, press F or tap the dial icon for a closer view. On touchscreens, pull the left stick down to climb. Use the right slider for power. Pause to change planes. Runway 36 lies due north. Land on 36 heading north or 18 heading south. Keep wings nearly level, descend below 900 ft/min and aim for 70 kt in the Cessna or 125 kt in the jet. Practice sets calm winds and assists until you steer or adjust power.</p><label>Sound level <output id="volText">'+volume+'%</output></label><input id="vol" type="range" aria-label="Sound level" value="'+volume+'"><button id="audition" style="width:100%;margin:8px 0">Test landing callouts</button><div class="row"><button id="approach">Practice landing</button><button id="restart">Restart flight</button></div>');if($('vol'))$('vol').oninput=e=>{volume=+e.target.value;$('volText').innerText=volume+'%';if(muted&&volume)$('sound').click()};if($('restart')){$('audition').onclick=previewCallouts;$('restart').onclick=reset;$('approach').onclick=finalApproach}}
+$('help').onclick=()=>{openMenu('Flight controls','<p>↑ / W · Nose down<br>↓ / S · Nose up<br>← → / A D · Bank to turn<br>Q / E · Rudder left / right<br>[ / ] · Retract / extend flaps<br>, / . · Trim nose down / up<br>Shift / + · Increase throttle<br>Ctrl / − · Reduce throttle<br>C · Cockpit / chase　 Space · Pause<br>R · Restart　 L · Practice landing</p><p>Drag to look around. In the cockpit, press F or tap the dial icon for a closer view. On touchscreens, pull the left stick down to climb. Use the right slider for power. Pause to change planes. Runway 36 lies due north. Land on 36 heading north or 18 heading south. Keep wings nearly level, descend below 900 ft/min and aim for 70 kt in the Cessna or 125 kt in the jet. Practice sets calm winds and assists until you steer or adjust power.</p><label>Sound level <output id="volText">'+volume+'%</output></label><input id="vol" type="range" aria-label="Sound level" value="'+volume+'"><button id="audition" style="width:100%;margin:8px 0">Test landing callouts</button><div class="row"><button id="approach">Practice landing</button><button id="restart">Restart flight</button></div>');if($('vol'))$('vol').oninput=e=>{volume=+e.target.value;$('volText').innerText=volume+'%';if(muted&&volume)$('sound').click()};if($('restart')){$('audition').onclick=previewCallouts;$('restart').onclick=reset;$('approach').onclick=finalApproach}}
 function camera(){clack();zoomSeat=false;view=(view+1)%3;look=0;tilt=0;message(['Chase view','Cockpit','Wide view'][view])}
 $('viewBtn').onclick=camera
 function audioIcon(){$('sound').innerHTML=path('M3 9h4l5-4v14l-5-4H3Z '+(muted?'M16 9l6 6m0-6-6 6':'M16 9q3 3 0 6m3-9q6 6 0 12'))}
 $('sound').onclick=()=>{readyAudio();if(audio)audio.resume();muted=!muted;if(muted)quietVoice();else clack();audioIcon();message(muted?'Sound off':playing?'Sound on':'Sound on · Starts with flight')}
-onkeydown=e=>{if(e.target.tagName==='INPUT'&&panel.contains(e.target))return;let k=e.code;if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ControlLeft','ShiftLeft'].includes(k))e.preventDefault();if(!e.repeat){if(k==='Space')toggle();if(k==='KeyC')camera();if(k==='KeyF'&&view===1)focusDials();if(k==='KeyR')reset();if(k==='KeyL')finalApproach();if(k==='Escape'&&playing)pause(true)}keys[k]=1}
+onkeydown=e=>{if(e.target.tagName==='INPUT'&&panel.contains(e.target))return;let k=e.code;if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ControlLeft','ShiftLeft'].includes(k))e.preventDefault();if(!e.repeat){if(k==='BracketLeft')adjustFlaps(-1);if(k==='BracketRight')adjustFlaps(1);if(k==='Comma')adjustTrim(-1);if(k==='Period')adjustTrim(1);if(k==='Space')toggle();if(k==='KeyC')camera();if(k==='KeyF'&&view===1)focusDials();if(k==='KeyR')reset();if(k==='KeyL')finalApproach();if(k==='Escape'&&playing)pause(true)}keys[k]=1}
 onkeyup=e=>keys[e.code]=0;onblur=()=>{if(playing)pause(true)}
 stick.onpointerdown=e=>{stick.setPointerCapture(e.pointerId);stick.onpointermove(e)}
 stick.onpointermove=e=>{if(!stick.hasPointerCapture(e.pointerId))return;let r=stick.getBoundingClientRect();sx=clamp((e.clientX-r.x-57)/40,-1,1);sy=clamp((e.clientY-r.y-57)/40,-1,1);stick.firstChild.style.transform='translate('+sx*34+'px,'+sy*34+'px)'}
@@ -45,34 +45,94 @@ $('inspect').onclick=focusDials
 surface.onpointerdown=e=>{panel.innerHTML='';drag=[e.clientX,e.clientY,look,tilt];surface.setPointerCapture(e.pointerId)}
 surface.onpointermove=e=>{if(drag){if(view===1){look=clamp(drag[2]-(e.clientX-drag[0])*.0035,-1.37,1.37);tilt=clamp(drag[3]-(e.clientY-drag[1])*.003,-.48,.71)}else{look=drag[2]+(e.clientX-drag[0])*.006;tilt=clamp(drag[3]-(e.clientY-drag[1])*.004,-.42,.93)}}}
 surface.onlostpointercapture=()=>drag=null
-function physics(dt){t+=dt;if(landed){rollout(dt);return}
-let k=(a,b)=>keys[a]||keys[b]||0,roll=k('ArrowRight','KeyD')-k('ArrowLeft','KeyA')+sx,up=k('ArrowDown','KeyS')-k('ArrowUp','KeyW')+sy
-throttle=clamp(throttle+dt*.29*(k('ShiftLeft','Equal')-k('ControlLeft','Minus')));power.value=100*throttle
-if(practice&&(up||roll||keys.KeyQ||keys.KeyE||keys.ShiftLeft||keys.ControlLeft||keys.Equal||keys.Minus)){practice=false;message('Manual control')}
-let gust=turb*.0016*(sin(t*3.4)+.6*sin(t*7.2))
-bank+=((roll*1.17+gust)-bank)*dt*1.85
-let stall=clamp(1-spd/(fast?54:25))
-let nearStrip=abs(plane.position.x)<90&&abs(plane.position.z+1050)<1900&&abs(sin(heading))<.42
-let precision=nearStrip?clamp((85-plane.position.y)/54):0
-let authority=mix(.49,fast?.049:.092,precision)
-pitch+=(up*authority+gust*.34-stall*.92-pitch)*dt*(1.65+precision*1.7)
-heading+=(Math.tan(bank)*9.81/Math.max(24,spd)+.185*(k('KeyE')-k('KeyQ')))*dt
-spd=Math.max(10,spd+dt*(((fast?24:12)+throttle*(fast?140:62)-spd)*.26-9.81*sin(pitch)-abs(bank)*1.1))
-vertical=spd*sin(pitch)-stall*14
-let pos=plane.position
-if(practice){
-spd=fast?65:36;heading=bank=0
-let dist=pos.z+500
-vertical=dist>105?-(pos.y-deck-(fast?1.92:1.68))*spd/dist:-(fast?1.93:1.13)
-pitch=dist>105?Math.asin(vertical/spd):.038
+// Body and velocity axes are independent. SI units, angles in radians.
+let flapStep=0,flaps=0,trimDeg=0,pedal=0,slip=0,gamma=0,rollRate=0,pitchRate=0,thrust=0,elevator=0,aileron=0,rudder=0,stalled=false
+const rad=PI/180
+function configureFlight(){
+ flapStep=flaps=trimDeg=pedal=slip=gamma=rollRate=pitchRate=elevator=aileron=rudder=0
+ thrust=throttle;stalled=false;readControls()
 }
-pos.x+=dt*(sin(heading)*spd*cos(pitch)+wind*.514*(1-.8*precision));pos.z-=dt*cos(heading)*spd*cos(pitch);pos.y+=dt*vertical
-if(monitor(dt))return
-else if(Math.max(abs(pos.x),abs(pos.z))>5600){reset();message('Edge of flight area · Back at the coast')}
-else if(stall>.05)message('STALL · Add power and lower the nose')
+function adjustFlaps(step){
+ if(landed||crash)return
+ let next=clamp(flapStep+step,0,3),limit=(fast?[0,190,160,145]:[0,110,85,85])[next]
+ if(step>0&&spd*1.944>limit){message('Slow below '+limit+' kt for more flap');return}
+ practice=false;flapStep=next;clack();readControls()
+}
+function adjustTrim(delta){
+ practice=false;trimDeg=clamp(trimDeg+delta,-8,8);readControls()
+}
+function readControls(){
+ $('flapVal').textContent=Math.round(flaps)+'°'+(abs(flaps-10*flapStep)>.4?' → '+10*flapStep+'°':'')
+ $('trimVal').textContent=(trimDeg>0?'+':'')+trimDeg+'°'
+ $('ball').style.transform='translateX('+clamp(slip*84,-13,13)+'px)'
+}
+for(let id of ['lessFlap','moreFlap','noseDown','noseUp']){
+ $(id).onclick=()=>id.includes('Flap')?adjustFlaps(id==='lessFlap'?-1:1):adjustTrim(id==='noseUp'?1:-1)
+}
+for(let dir of [-1,1]){
+ let b=$(dir<0?'yawL':'yawR')
+ b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);pedal=dir}
+ b.onlostpointercapture=()=>{if(pedal===dir)pedal=0}
+}
+function physics(dt){
+ t+=dt
+ if(landed){rollout(dt);return}
+ let k=(a,b)=>keys[a]||keys[b]||0
+ let roll=clamp(k('ArrowRight','KeyD')-k('ArrowLeft','KeyA')+sx,-1,1)
+ let up=clamp(k('ArrowDown','KeyS')-k('ArrowUp','KeyW')+sy,-1,1)
+ let yaw=clamp(k('KeyE')-k('KeyQ')+pedal,-1,1)
+ let powerInput=k('ShiftLeft','Equal')-k('ControlLeft','Minus')
+ throttle=clamp(throttle+dt*.29*powerInput);power.value=100*throttle
+ if(practice&&(up||roll||yaw||powerInput)){practice=false;message('Manual control')}
+ let pos=plane.position,cruise=fast?119:54
+ if(practice){
+  spd=fast?65:36;heading=bank=slip=0;thrust=throttle
+  flaps=30;flapStep=3
+  let dist=pos.z+500
+  vertical=dist>105?-(pos.y-deck-(fast?1.92:1.68))*spd/dist:-(fast?1.93:1.13)
+  gamma=Math.asin(vertical/spd);pitch=dist>105?gamma+.054:.065
+ }else{
+  let knots=spd*1.944
+  while(flapStep&&knots>(fast?[0,190,160,145]:[0,110,85,85])[flapStep]+6){
+   flapStep--;message('Flap protection · Retracting')
+  }
+  flaps+=clamp(10*flapStep-flaps,-dt*7,dt*7)
+  let f=flaps/30,windGust=turb*.00032*(sin(t*3.4)+.6*sin(t*7.2))
+  let densityRatio=exp(-Math.max(0,pos.y)/9600),q=densityRatio*(spd/cruise)**2
+  let authority=clamp(sqrt(q)*1.45,.2,1.12)
+  let smooth=(a,b,rate)=>mix(a,b,1-exp(-dt*rate))
+  thrust=smooth(thrust,throttle,fast?.72:2.4)
+  aileron=smooth(aileron,roll,6);rudder=smooth(rudder,yaw,5)
+  elevator=smooth(elevator,up+trimDeg/24,5)
+  slip=smooth(slip,(rudder*.16-.034*aileron)*authority,2.4)
+  rollRate=smooth(rollRate,authority*(aileron*1.18+slip*1.5)-bank*.66+windGust*2,fast?2.9:4)
+  bank=clamp(bank+rollRate*dt,-1.38,1.38)
+  let alpha=pitch-gamma+windGust*.32
+  let critical=(fast?.235:.26)-.035*f
+  let separated=clamp((alpha-critical)/.105)
+  let cl=clamp(1+(fast?15:16)*Math.min(alpha,critical)+1.6*f,-2.4,6.4)*(1-.56*separated)
+  let groundClearance=pos.y-Math.max(0,height(pos.x,pos.z))-(fast?1.92:1.68)
+  let cushion=clamp(1-groundClearance/(fast?8:5))
+  let lift=9.81*q*cl*(1+.07*cushion)
+  let dragAccel=q*((fast?2.05:1.72)+.36*cl*cl*(1-.45*cushion)+3.1*f*f+18*slip*slip+4*separated)
+  let engineAccel=(fast?2.41:2.08)*thrust/.68*densityRatio**.7*clamp((cruise/spd)**(fast?.18:.65),.62,1.55)
+  let target=elevator*(.43-.21*f)+.026*f+windGust-.23*separated
+  pitchRate=smooth(pitchRate,(target-pitch)*1.65*authority-.32*separated,fast?3.2:4.5)
+  pitch=clamp(pitch+dt*pitchRate,-1.12,1.12)
+  gamma=clamp(gamma+dt*(lift*cos(bank)-9.81*cos(gamma))/spd,-1.25,1.25)
+  heading+=dt*(lift*sin(bank)/Math.max(12,spd*cos(gamma))+slip*.78)
+  spd=clamp(spd+dt*(engineAccel-dragAccel-9.81*sin(gamma)),9,fast?230:104)
+  vertical=spd*sin(gamma)
+  if(!stalled&&alpha>critical){stalled=true;message('STALL · Lower nose and add power')}
+  if(alpha<critical-.045)stalled=false
+ }
+ let track=heading-slip
+ pos.x+=dt*(sin(track)*spd*cos(gamma)+wind*.514);pos.z-=dt*cos(track)*spd*cos(gamma);pos.y+=dt*vertical
+ if(monitor(dt))return
+ if(Math.max(abs(pos.x),abs(pos.z))>5600){reset();message('Edge of flight area · Back at the coast')}
 }
 let ticks=Array.from({length:31},(_,i)=>{let e=document.createElement(i%3?'i':'span');$('tape').append(e);return e})
-function hud(){let h=(heading*180/PI%360+360)%360;$('hdg').innerText=('00'+(Math.round(h)%360)).slice(-3)+'°'
+function hud(){readControls();let h=(heading*180/PI%360+360)%360;$('hdg').innerText=('00'+(Math.round(h)%360)).slice(-3)+'°'
 ticks.forEach((e,i)=>{let v=floor(h/15)*15+(i-15)*5;e.style.left='calc(50% + '+(v-h)*3.55+'px)';if(i%3===0)e.innerText=['N','E','S','W'][((v+360)%360)/90]??(v+360)%360})
 $('speed').innerText=Math.round(spd*1.944);$('alt').innerText=Math.round(plane.position.y*3.281).toLocaleString('en-US');$('vs').innerText=Math.round(vertical*19.685)*10;$('th').innerText=Math.round(throttle*100)}
 $('landing').onclick=finalApproach
@@ -100,7 +160,7 @@ let last=performance.now(),prev=0
 function frame(now){adaptQuality(now-last);let dt=Math.min(.16,(now-last)*.001);last=now;let seconds=now*.001
 if(playing){if(!drag){look*=exp(-dt*1.45);tilt*=exp(-dt*2)}for(let i=0;i<4&&playing;i++)physics(dt/4)}
 if(audio)engine()
-plane.rotation.set(pitch,-heading,-bank,'YXZ');prop.rotation.z=seconds*57;strobe.visible=seconds%1.4<.17
+for(let pivot of rudderPivots)pivot.rotation.y=rudder*.52;moveSurfaces();plane.rotation.set(pitch,-heading,-bank,'YXZ');prop.rotation.z=seconds*57;strobe.visible=seconds%1.4<.17
 plane.visible=!crash&&view!==1
 let scale=(fast?1.44:1)*Math.max(1,1.44/cam.aspect)*(view===2?2:1),angle=heading+look,elev=.27+tilt-pitch*.82
 cam.position.copy(plane.position)
