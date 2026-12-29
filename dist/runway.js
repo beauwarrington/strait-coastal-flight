@@ -174,6 +174,7 @@ function rollout(dt){
   else $('note').innerText='Runway excursion · Try again';return
  }
  if(spd<.4){
+  if(!belly&&!rough){book.landings++;saveBook()}
   spd=0
   if(mission){if(belly||rough)finishMission(false,belly?'Gear-up landing':'Stopped off the runway');else missionStep();return}
   pause(true);ding();$('note').innerText=(belly?'Gear-up landing':rough?'Stopped on grass':'Landed')+' · North Haven, runway '+runwayEnd;fly.innerText='Fly again'

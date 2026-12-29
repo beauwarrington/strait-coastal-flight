@@ -20,6 +20,8 @@ const {sin,cos,abs,exp,sqrt,PI,floor,hypot}=Math,clamp=(v,a=0,b=1)=>Math.min(b,M
 let data=Uint8Array.from({length:65536},()=>rand()*256),tex=new T.DataTexture(data,256,256,T.RedFormat);tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.magFilter=tex.minFilter=T.LinearFilter;tex.needsUpdate=true
 function noise(x,z){let i=floor(x),j=floor(z),u=x-i,v=z-j;u*=u*(3-2*u);v*=v*(3-2*v);let a=(j&255)*256,b=((j+1)&255)*256,c=i&255,d=(i+1)&255;return mix(mix(data[a+c],data[a+d],u),mix(data[b+c],data[b+d],u),v)/255}
 const islands=[[247,200,142,162,64],[-350,-650,137,240,75],[1180,-680,440,640,250],[820,810,150,230,98],[1840,200,190,136,90],[2400,1320,550,754,310],[-980,2080,830,500,520],[220,2670,290,540,195],[2130,-2270,580,430,330],[3450,-380,590,790,490]]
+// A chain of wind-cut offshore stacks, visible on the navigation map.
+islands.push([1650,1660,102,114,194],[1530,1740,72,68,132],[1773,1606,57,71,98],[1838,1536,38,56,66],[1505,1853,42,44,69],[3140,2430,437,294,279],[3910,1600,492,615,590],[4320,950,416,498,445])
 const hamlets=[[-520,515,-1],[-306,-648,-1],[747,824,1],[886,-282,1],[-895,-1190,-1]]
 function settled(x,z){return hamlets.some(([a,b])=>abs(a-x)<83&&abs(b-z)<101)}
 function ridgeLine(z){return -3200+190*sin((z+1600)*PI/1200)}
@@ -51,7 +53,7 @@ for(let i=0;i<hamlets.length;i++){
 }
 if(x< -1820){
  let dx=abs(x-ridgeLine(z)),width=clamp((dx-118)/420)
- let ravine=24+f*37+width**1.45*(300+245*n+f*184)
+ let ravine=24+f*37+width**1.45*(235+295*n+f*206+140*noise(x/300,z/320))
  h=mix(h,ravine,clamp((1150-abs(x+3200))/380)*clamp((z+2010)/550))
  h=mix(h,-140,clamp((-z-1510)/630)*clamp((-x-1820)/590))
 }
@@ -90,7 +92,7 @@ return pow(max(dot(normalize(l),sweep),0.),72.)*exp(-length(l)*.003)*(.09+1.7*(1
 varying vec3 p;
 float n(vec2 q){return texture2D(tex,(q+.5)/256.).r;}
 float fb(vec2 q){return n(q)*.48+n(q*2.07)*.26+n(q*4.13)*.15+n(q*8.4)*.075+n(q*16.8)*.035;}
-vec3 horizon(){return mix(vec3(.108,.17,.274),mix(vec3(.70,.84,.96),vec3(1.,.63,.37),dusk),day);}
+vec3 horizon(){return mix(vec3(.108,.17,.274),mix(vec3(.73,.858,.949),vec3(1.,.673,.46),dusk),day);}
 vec3 lightColor(){return mix(vec3(1.),vec3(1.15,.82,.59),dusk);}
 vec3 haze(vec3 c,vec3 ray){float f=1.-exp(-length(ray)*fog);float g=max(0.,dot(normalize(ray),sun));return mix(c,horizon()+vec3(.32,.19,.08)*pow(g,8.)*day,f);}
 vec2 drift(){return airDrift;}
@@ -193,7 +195,7 @@ vec4 march(vec3 ray){
   if(rho>.003){
    float optical=1.-exp(-rho*min(span,135.)*.023);
    float shadow=body(q+sun*32.,h+sun.y*32./deep,dist)*.79
-              +body(q+sun*95.,h+sun.y*95./deep,dist)*1.24+body(q+sun*208.,h+sun.y*208./deep,dist)*1.48;
+              +body(q+sun*95.,h+sun.y*95./deep,dist)*1.24+(samplesN>45.?body(q+sun*208.,h+sun.y*208./deep,dist)*1.48:0.);
    float direct=exp(-shadow*1.13);
    vec3 ambient=mix(vec3(.327,.396,.505),vec3(.737,.803,.89),smoothstep(.02,.93,h));
    vec3 color=ambient*(.83+.19*exp(-shadow))+
@@ -210,8 +212,8 @@ void main(){gl_FragColor=march(normalize(p)*12000.);}`}))
 cloudQuad.frustumCulled=false;skyPass.add(cloudQuad)
 function renderClouds(){
 cam.updateMatrixWorld();renderer.getDrawingBufferSize(screenSize)
-cloudQuad.material.uniforms.samplesN.value=quality<.54?44:quality<.85?64:84
-let ratio=Math.min(.86,Math.sqrt((quality<.54?175000:quality<.85?540000:990000)/(screenSize.x*screenSize.y)))
+cloudQuad.material.uniforms.samplesN.value=quality<.54?34:quality<.85?55:84
+let ratio=Math.min(.86,Math.sqrt((quality<.54?106000:quality<.85?366000:900000)/(screenSize.x*screenSize.y)))
 cloudTarget.setSize(Math.round(screenSize.x*ratio),Math.round(screenSize.y*ratio))
 renderer.setRenderTarget(cloudTarget);renderer.render(skyPass,cam);renderer.setRenderTarget(null)}
 const veil=`
@@ -245,7 +247,7 @@ let sky=shader(new T.SphereGeometry(18000,32,24),'',`
 void main(){
 vec3 d=normalize(p-cameraPosition);
 float g=max(0.,dot(d,sun)),v=max(0.,d.y);
-vec3 c=mix(horizon(),mix(vec3(.015,.023,.074),vec3(.055,.31,.61),day),1.-exp(-v*4.));
+vec3 c=mix(horizon(),mix(vec3(.015,.023,.074),vec3(.05,.285,.544),day),1.-exp(-v*4.));
 c+=day*vec3(1.,.74,.45)*(.33*pow(g,7.)+.65*pow(g,130.)+3.4*pow(g,1600.)+.37*pow(g,44.)+smoothstep(.99990,.99996,g));
 if(d.y>.003){
 // Sparse ice wisps sit above the cumulus layer.
@@ -309,8 +311,8 @@ vec3 r=reflect(d,N);
 float sp=max(dot(r,sun),0.),fr=pow(1.-clamp(dot(N,-d),0.,1.),3.7);
 float occ=shade(p);
 float bank=texture2D(vapor,p.xz*.00029).r;
-vec3 deep=mix(vec3(.014,.123,.186),vec3(.008,.317,.362),bank);
-vec3 c=mix(deep,vec3(.058,.607,.56),shoal*.89)*(.91+.18*w);
+vec3 deep=mix(vec3(.009,.112,.185),vec3(.009,.286,.35),bank);
+vec3 c=mix(deep,vec3(.085,.704,.642),pow(shoal,.69)*.95)*(.91+.18*w);
 vec3 skyLight=mix(horizon(),vec3(.13,.35,.55),smoothstep(.02,.72,r.y));
 // Project the reflected view ray through moving clouds and the coastal height field.
 vec2 cloudHit=p.xz+r.xz*clamp((base+90.)/max(.035,r.y),0.,7200.);
@@ -342,9 +344,9 @@ float ridge=sea.x*.65+.19*sin(dot(p.xz,vec2(.067,.66))-tm*2.57+w*3.)+.8*(w-.5)+.
 float cap=smoothstep(.86-.125*strength,1.09-.125*strength,ridge)*smoothstep(.39,.71,froth)*smoothstep(.25,1.3,strength);
 c=mix(c,vec3(.73,.87,.89),clamp(cap*(.52+.82*lace),0.,1.)*(1.-smoothstep(390.,1650.,dist)));
 c*=cloudShadow(p);
-float surf=sin(.67*depth+tm*1.39+w*3.+n(p.xz*.06)*3.);
+float surf=sin(.56*depth+tm*1.41+w*2.+n(p.xz*.036)*2.);
 float wake=step(0.,strike.z)*exp(-age*.28)*(ring*1.5+1.15*(1.-smoothstep(age*3.,age*7.+4.,rad)));
-float foam=(.34+smoothstep(.27,.96,surf)*.64)*exp(-depth*.159)+wake;
+float foam=(.49+smoothstep(.18,.96,surf)*.76)*exp(-depth*.122)+wake;
 c=mix(c,vec3(.82,.95,.975),clamp(foam*smoothstep(.18,.73,froth+.25*w)*(.51+.7*lace),0.,1.));
 vec3 lampDir=normalize(tower-p);
 float glint=pow(max(0.,dot(r,lampDir)),120.)*exp(-length(tower-p)*.0017);
@@ -354,14 +356,14 @@ c*=1.-.57*storm;c+=flashSky*vec3(.53,.68,1.)*(.12+pow(max(0.,dot(r,boltDir)),14.
 water.renderOrder=3;water.material.side=T.FrontSide
 const landFrag=`varying vec3 norm;uniform vec4 blastLight;
 void main(){vec3 N=normalize(norm);vec2 q=p.xz+vec2(.4,1.)*p.y;float a=fb(q*.026),b=n(q*.53),h=p.y;
-vec3 grass=mix(vec3(.036,.125,.104),vec3(.53,.61,.27),smoothstep(.27,.8,a));
-float seams=texture2D(vapor,vec2(q.x*.002,h*.009+q.x*.0006)).r;
+vec3 grass=mix(vec3(.034,.132,.113),vec3(.53,.625,.294),smoothstep(.27,.8,a));
+float seams=texture2D(vapor,vec2(q.x*.0031+q.y*.001,h*.0031+q.x*.0016+a*.026)).r;
 vec3 rock=mix(vec3(.17,.175,.19),vec3(.67,.64,.56),.51*a+.23*b+.26*seams);
 vec3 c=mix(rock,grass,smoothstep(.63,.87,N.y+(a-.5)*.39));
 c=mix(c,vec3(.97,.98,1.),smoothstep(605.,795.,h+a*160.+N.y*180.));
-c=mix(vec3(.86,.76,.55),c,smoothstep(1.,6.,h+b*3.));
+c=mix(vec3(.94,.826,.633),c,smoothstep(1.,6.,h+b*3.));
 float closeDetail=1.-smoothstep(35.,550.,distance(p,cameraPosition));
-vec2 stone=vec2(q.x+.38*q.y,h*3.+q.y*.23+seams*7.);
+vec2 stone=vec2(q.x+.38*q.y,h*.82+q.y*.63+seams*19.);
 float strata=n(stone*.36)*.6+n(stone*1.55)*.4;
 float grain=texture2D(vapor,q*.032).r;
 float blade=n(q*vec2(5.,2.6));
@@ -369,8 +371,8 @@ float relief=mix(strata,grain*.68+blade*.32,smoothstep(.6,.85,N.y));
 c*=1.+(relief-.5)*(.34+.72*closeDetail);
 c+=vec3(.08,.065,.036)*smoothstep(.61,.81,grain)*N.y;
 float slopeMask=1.-smoothstep(.43,.84,N.y);
-float ledge=sin(h*.74+seams*14.+a*4.+p.x*.023);
-c=mix(c,c*vec3(.76,.81,.88)*(.93+.21*ledge+.31*(strata-.5)),slopeMask);
+float ledge=2.*fb(q*.065+seams*1.7)-1.;
+c=mix(c,c*vec3(.76,.81,.88)*(.95+.24*ledge+.23*(strata-.5)),slopeMask);
 float meadow=smoothstep(.73,.91,N.y)*smoothstep(7.,37.,h)*(1.-smoothstep(330.,540.,h));
 c=mix(c,vec3(.49,.455,.197),meadow*smoothstep(.48,.76,grain)*.51);
 float diffuse=max(0.,dot(N,sun));
@@ -555,22 +557,3 @@ for(let [body,z,y,h,w,c] of [[cessna,4.94,.49,1.48,.34,paint],[jet,7.17,.95,2.49
  fin(pivot,body===jet?0xcfa45c:white,[[0,h*.72],[w*.86,h*.72],[w*.84,h*.81],[0,h*.81]],.08)
  rudderPivots.push(pivot)
 }
-// Environment highlights follow surface normals, viewing angle and time of day.
-const coated=new Set()
-plane.traverse(o=>{
- let mat=o.material
- if(!mat?.isMeshPhongMaterial||coated.has(mat))return
- coated.add(mat)
- mat.onBeforeCompile=program=>{
-  Object.assign(program.uniforms,{day:U.day,dusk:U.dusk,sun:U.sun,gloss:{value:mat===glass?.82:.22}})
-  program.fragmentShader='uniform float day,dusk,gloss; uniform vec3 sun;\n'+program.fragmentShader.replace('#include <opaque_fragment>',`
-   vec3 refl=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
-   float fres=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),4.);
-   vec3 env=mix(vec3(.035,.095,.082),mix(vec3(.72,.85,1.),vec3(.065,.28,.61),smoothstep(0.,.84,refl.y)),smoothstep(-.07,.055,refl.y));
-   env+=vec3(1.,.68,.28)*dusk*exp(-abs(refl.y)*6.);
-   env+=vec3(4.5,3.55,2.24)*pow(max(0.,dot(refl,sun)),245.)+vec3(.38,.29,.16)*pow(max(0.,dot(refl,sun)),20.);
-   outgoingLight=mix(outgoingLight,env*(.08+day),gloss*(.31+.69*fres));
-   #include <opaque_fragment>
-  `)
- }
-})

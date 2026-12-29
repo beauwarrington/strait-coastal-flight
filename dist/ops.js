@@ -15,7 +15,7 @@ function selectAircraft(i){
  document.body.classList.toggle('delta',sonic);fast=i===1||sonic;sst.visible=i===2;jet.visible=i===1;cessna.visible=i===0
 }
 function dispatch(n,resumeFinal=false){
- crossedMach=false;mission=n;checkpoint=0;failedEngine=finished=false
+ resetPanels();crossedMach=false;mission=n;checkpoint=0;failedEngine=finished=false
  atHome=false;document.body.classList.remove('home')
  document.body.classList.toggle('mission',!!n)
  document.body.classList.remove('complete')
@@ -25,7 +25,7 @@ function dispatch(n,resumeFinal=false){
  weather=n===3?4:0;wind=n===3?32:n?0:6;turb=n===3?74:5;visibility=n===3?52:85;cloudBase=n===3?780:1150
  reset();bank=0;environment();resetStorm()
  if(sonic){plane.position.set(0,2700,700);heading=PI/2;spd=275;throttle=thrust=1}
- if(!n)spawnFlight()
+ if(!n){launchWeather();spawnFlight();if($('startAt').value==='final')environment()}
  if(n===5)startKestrel(resumeFinal)
  if(n===4){plane.position.set(-17,61,615);heading=.045;spd=36;pitch=.016;gamma=-.047;throttle=thrust=.46;flapStep=1;flaps=10;turb=0}
  if(n===2){plane.position.set(-46,84,530);spd=45;throttle=thrust=.4}
@@ -38,14 +38,14 @@ function dispatch(n,resumeFinal=false){
  if(!n&&startInfo())message(startInfo())
  else if(n===5)message(resumeFinal?'Final · Center the jet and lower hook':'Bank through five gates · Hold 540 ft · H for hook')
  else if(sonic)message(names[chosenPlane]+' · Reheat · Hold level to accelerate')
- if(chosenPlane===4)message('Smoke · X or tap Smoke   /   Hold bank to roll')
- if(chosenPlane===3)message('Alight on open water · 45–82 kt, level wings')
+ if(chosenPlane===4&&!onRoll)message('Smoke · X or tap Smoke   /   Hold bank to roll')
+ if(chosenPlane===3&&!onRoll)message('Alight on open water · 45–82 kt, level wings')
 }
 function homeScreen(){
- pause(true);mission=0;atHome=true;finished=failedEngine=false
+ resetPanels();pause(true);mission=0;atHome=true;finished=failedEngine=false
  document.body.className='home';gates.forEach(g=>g.visible=false)
  selectAircraft(+$('hangar').value);startChoices();time=17.2;weather=0;wind=6;turb=5;visibility=85;cloudBase=1150;reset();if(sonic)spd=275;environment();resetStorm()
- $('task').textContent='';$('mach').textContent=''
+ $('task').textContent='';$('mach').textContent='';previewName();refreshBook();launchWeather();menuRendered=false
 }
 function objective(){
  if(atHome)return
@@ -159,7 +159,7 @@ function setupDispatch(){bindGround();
  pilotUI();$('scoreRun').onclick=()=>dispatch(4)
  $('smoke').onclick=()=>showSmoke(!smoking)
 
- $('hangar').onchange=()=>{selectAircraft(+$('hangar').value);startChoices();gearFrame();spd=sonic?275:fast?119:54}
+ $('hangar').onchange=()=>{selectAircraft(+$('hangar').value);startChoices();gearFrame();previewName();spd=sonic?275:fast?119:54}
 
  $('homeBtn').onclick=homeScreen;$('returnBase').onclick=homeScreen
  $('retry').onclick=()=>dispatch(mission,mission===5&&approachSaved)
