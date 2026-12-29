@@ -67,7 +67,7 @@ v+=mix(mix(data[a+256*b],data[c+256*b],u),mix(data[a+256*d],data[c+256*d],u),w)*
 vaporData[i+j*512]=v}
 let vapor=new T.DataTexture(vaporData,512,512,T.RedFormat)
 vapor.magFilter=vapor.minFilter=T.LinearFilter;vapor.wrapS=vapor.wrapT=T.RepeatWrapping;vapor.needsUpdate=true
-const U={airDrift:{value:new T.Vector2()},storm:{value:0},flashSky:{value:0},boltDir:{value:V()},strike:{value:new T.Vector3(0,0,-1)},base:{value:355},windSpeed:{value:6},vapor:{value:vapor},coast:{value:null},tower:{value:V()},sweep:{value:V()},tm:{value:0},sun:{value:V()},day:{value:1},dusk:{value:0},cloud:{value:.27},fog:{value:.00024},tex:{value:tex}}
+const U={blastLight:{value:new T.Vector4()},airDrift:{value:new T.Vector2()},storm:{value:0},flashSky:{value:0},boltDir:{value:V()},strike:{value:new T.Vector3(0,0,-1)},base:{value:355},windSpeed:{value:6},vapor:{value:vapor},coast:{value:null},tower:{value:V()},sweep:{value:V()},tm:{value:0},sun:{value:V()},day:{value:1},dusk:{value:0},cloud:{value:.27},fog:{value:.00024},tex:{value:tex}}
 const commonSource=`
 uniform vec2 airDrift;uniform float tm,day,dusk,cloud,fog,storm,flashSky;uniform vec3 boltDir;
 uniform vec3 sun;
@@ -246,7 +246,7 @@ void main(){
 vec3 d=normalize(p-cameraPosition);
 float g=max(0.,dot(d,sun)),v=max(0.,d.y);
 vec3 c=mix(horizon(),mix(vec3(.015,.023,.074),vec3(.055,.31,.61),day),1.-exp(-v*4.));
-c+=day*vec3(1.,.74,.45)*(.33*pow(g,7.)+.65*pow(g,130.)+2.*pow(g,1600.)+smoothstep(.99990,.99996,g));
+c+=day*vec3(1.,.74,.45)*(.33*pow(g,7.)+.65*pow(g,130.)+3.4*pow(g,1600.)+.37*pow(g,44.)+smoothstep(.99990,.99996,g));
 if(d.y>.003){
 // Sparse ice wisps sit above the cumulus layer.
 vec2 q=mat2(.85,.53,-.53,.85)*d.xz/(v+.085);
@@ -352,7 +352,7 @@ float silver=pow(max(0.,dot(r,normalize(vec3(-.42,.24,-1.)))),250.);
 c=c*(.21+.79*day)+(1.-day)*vec3(.11,.16,.24)*(.18+silver*2.)+vec3(1.,.68,.29)*(lantern(p)*(.26+w)+glint*(1.-day)*2.1);
 c*=1.-.57*storm;c+=flashSky*vec3(.53,.68,1.)*(.12+pow(max(0.,dot(r,boltDir)),14.));gl_FragColor=vec4(clouds(haze(c,ray),ray),1.);}`)
 water.renderOrder=3;water.material.side=T.FrontSide
-const landFrag=`varying vec3 norm;
+const landFrag=`varying vec3 norm;uniform vec4 blastLight;
 void main(){vec3 N=normalize(norm);vec2 q=p.xz+vec2(.4,1.)*p.y;float a=fb(q*.026),b=n(q*.53),h=p.y;
 vec3 grass=mix(vec3(.036,.125,.104),vec3(.53,.61,.27),smoothstep(.27,.8,a));
 float seams=texture2D(vapor,vec2(q.x*.002,h*.009+q.x*.0006)).r;
@@ -377,7 +377,8 @@ float diffuse=max(0.,dot(N,sun));
 c*=vec3(.34,.425,.52)+diffuse*lightColor()*1.17*shade(p);
 c*=.8+.2*smoothstep(.25,.59,fb(p.xz*.0017+tm*.001));c*=.68+b*.115+n(q*.12)*.27;
 if(h<.9)c=mix(vec3(.84,.96,.97),vec3(.04,.61,.61),smoothstep(.0,1.7,.9-h+b*1.2+sin(h*4.+tm)*.48));
-gl_FragColor=vec4(clouds(haze(c*(1.-.53*storm+flashSky)*cloudShadow(p)*(vec3(.14,.195,.29)*(1.-day)+day)+vec3(1.,.72,.37)*lantern(p),p-cameraPosition),p-cameraPosition),1.);}`
+vec3 firelight=vec3(1.,.365,.059)*blastLight.w*exp(-length(p-blastLight.xyz)*.053);
+gl_FragColor=vec4(clouds(haze(firelight+c*(1.-.53*storm+flashSky)*cloudShadow(p)*(vec3(.14,.195,.29)*(1.-day)+day)+vec3(1.,.72,.37)*lantern(p),p-cameraPosition),p-cameraPosition),1.);}`
 const groundMeshes=[]
 function terrain(size,res,x,z){let g=new T.PlaneGeometry(size,size,res,res).rotateX(-PI/2).translate(x,0,z),pos=g.attributes.position
 for(let i=0;i<pos.count;i++){let a=pos.getX(i),b=pos.getZ(i);pos.setY(i,height(a,b)+(size<1000?.18:0))}
@@ -438,7 +439,7 @@ void main(){
 st=uv;pine=instanceColor;
 p=(instanceMatrix*vec4(position,1.)).xyz;
 gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
-fragmentShader:common+`varying vec2 st;varying vec3 pine;
+fragmentShader:common+`uniform vec4 blastLight;varying vec2 st;varying vec3 pine;
 void main(){
 float h=st.y,side=abs(st.x-.5)*2.;
 float twig=n(st*vec2(12.,60.)+pine.x*81.);
@@ -447,7 +448,8 @@ float width=(1.-h)*(.66+.48*(1.-skirt)+.26*twig);
 if(side>width||h<.18&&side>.068)discard;
 float lit=.62+.51*h+.14*(1.-skirt)+.23*twig+.25*(st.x-.5)*sun.x;
 vec3 c=h<.18?vec3(.23,.15,.092):pine*lit;
-gl_FragColor=vec4(clouds(haze(c*(1.-.53*storm+flashSky)*cloudShadow(p)*lightColor()*(.18+.88*day),p-cameraPosition),p-cameraPosition),1.);
+vec3 firelight=vec3(1.,.365,.059)*blastLight.w*exp(-length(p-blastLight.xyz)*.053);
+gl_FragColor=vec4(clouds(haze(firelight+c*(1.-.53*storm+flashSky)*cloudShadow(p)*lightColor()*(.18+.88*day),p-cameraPosition),p-cameraPosition),1.);
 }`})
 let obj=new T.Object3D
 for(let batch of woodland.values()){
@@ -566,7 +568,7 @@ plane.traverse(o=>{
    float fres=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),4.);
    vec3 env=mix(vec3(.035,.095,.082),mix(vec3(.72,.85,1.),vec3(.065,.28,.61),smoothstep(0.,.84,refl.y)),smoothstep(-.07,.055,refl.y));
    env+=vec3(1.,.68,.28)*dusk*exp(-abs(refl.y)*6.);
-   env+=vec3(3.,2.45,1.72)*pow(max(0.,dot(refl,sun)),175.);
+   env+=vec3(4.5,3.55,2.24)*pow(max(0.,dot(refl,sun)),245.)+vec3(.38,.29,.16)*pow(max(0.,dot(refl,sun)),20.);
    outgoingLight=mix(outgoingLight,env*(.08+day),gloss*(.31+.69*fres));
    #include <opaque_fragment>
   `)

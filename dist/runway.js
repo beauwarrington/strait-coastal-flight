@@ -187,14 +187,16 @@ function groundShake(){
 }
 const fire=group(scene),flash=new T.PointLight(0xff7d22,0,85,1.4),pieces=[]
 fire.add(flash);flash.position.y=4;fire.visible=false
-for(let i=0;i<152;i++){
-let smoke=i<32,spark=i>=86
+for(let i=0;i<183;i++){
+let smoke=i<52,spark=i>=113
 let m=new T.Sprite(new T.SpriteMaterial({map:glowMap,transparent:true,depthWrite:false,blending:smoke?T.NormalBlending:T.AdditiveBlending}))
 fire.add(m);let a=rand()*PI*2,v=rand()*24+5
 pieces.push({m,smoke,spark,x:cos(a)*v,z:sin(a)*v,y:rand()*23+7,r:rand(),q:rand()})}
 function boom(){
 if(!activeAudio())return
-tone(118,25,1.32,.46);tone(67,29,1.8,.25,.09)
+tone(118,25,1.32,.40);tone(67,29,1.8,.24,.09)
+tone(831,87,.125,.108,0,'triangle')
+if(strikeEnergy>.65){tone(105,28,1.03,.18,.73);tone(157,42,.52,.12,.85,'triangle')}
 let buf=audio.createBuffer(1,audio.sampleRate*3,audio.sampleRate),samples=buf.getChannelData(0)
 for(let i=0;i<samples.length;i++){
 let s=i/audio.sampleRate;samples[i]=(Math.random()*2-1)*(exp(-s*2.6)+.13*exp(-s*1.1)*(1+sin(s*41)))}
@@ -207,9 +209,10 @@ fire.position.copy(plane.position);fire.visible=!waterHit;view=0;tilt=0;look=.44
 $('note').innerText=waterHit?'Water impact · Flight ended':'Impact · Flight ended'}
 function burn(dt){
 let s=impactTime+=dt;impactStep(s,dt);if(s>3.8)document.body.classList.remove("crashReplay")
-let k=exp(-s*4)
+let k=exp(-s*4)+.21*exp(-(((s-.87)/.16)**2))
 cam.position.copy(fire.position).add(V(-sin(heading+.48)*(24+strikeEnergy*10),10+3*k,cos(heading+.48)*(24+strikeEnergy*10)))
 cam.position.y=Math.max(cam.position.y,height(cam.position.x,cam.position.z)+4)
-cam.lookAt(fire.position.clone().add(V(k*sin(s*49),3+k*cos(s*55),0)))
+let trail=carry*.37*(1-exp(-s*1.5))
+cam.lookAt(fire.position.clone().add(V(k*sin(s*49)+sin(impactDir)*trail,3+k*cos(s*55)+Math.min(s*2,6)*strikeEnergy,-cos(impactDir)*trail)))
 if(waterHit)return
 blast(s)}

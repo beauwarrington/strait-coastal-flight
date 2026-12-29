@@ -7,23 +7,31 @@ const launches=Array.from({length:droplets},(_,i)=>{
 let a=2*PI*rand(),v=2+rand()**2*17,h=(.5+rand()*.5)*(22-.72*v)
 return [v*sin(a),h,v*cos(a),rand()*.27]})
 let shardGeo=new T.BoxGeometry(1,1,1)
+const rotorRim=new T.TorusGeometry(.38,.115,8,22),cowling=new T.CylinderGeometry(.42,.49,1,14,1,true,0,4.8)
+let torn=new T.Shape()
+torn.moveTo(-.52,-.3);torn.lineTo(.24,-.46);torn.lineTo(.55,.38);torn.lineTo(-.21,.5);torn.lineTo(-.33,.13);torn.lineTo(-.43,.21);torn.closePath()
+let airfoilShard=new T.ExtrudeGeometry(torn,{depth:.065,bevelEnabled:false})
+airfoilShard.rotateX(PI/2)
+
 for(let i=0;i<93;i++){
-let part=mesh(wreck,i===0?new T.CylinderGeometry(.5,.5,1,20):shardGeo,new T.MeshPhongMaterial({color:0xbbbbbb,shininess:60}),0,0,0)
+let part=mesh(wreck,i===0?cowling:i===1?rotorRim:i<19?airfoilShard:shardGeo,new T.MeshPhongMaterial({color:0xbbbbbb,shininess:60,side:T.DoubleSide}),0,0,0)
 wreckPart.push({part})}
-function clearImpact(){wreck.visible=false;U.strike.value.z=-1;waterHit=false}
+function clearImpact(){U.blastLight.value.w=0;wreck.visible=false;U.strike.value.z=-1;waterHit=false}
 function shatter(){
  strikeEnergy=clamp(.26+Math.hypot(spd,vertical*1.8)/85+(fast?.16:0),.4,1.74)
  carry=clamp(spd*.29,1,34);impactDir=heading-slip
 let {x,y,z}=plane.position
 waterHit=height(x,z)<0&&y<=2.25
 wreck.visible=true;wreck.position.set(x,waterHit?0:y,z)
-plume.visible=waterHit
+embers.forEach(m=>m.visible=!waterHit);plume.visible=waterHit
 if(waterHit)U.strike.value.set(x,z,0)
 for(let [i,f] of wreckPart.entries()){
 let a=rand()*2*PI,v=(3+rand()*14)*strikeEnergy,push=carry*(.4+.6*rand())
 let h=i<5?1.5+rand()*2:.13+rand()*.68
-f.part.scale.set(h,.055+rand()*.15,h*(.18+rand()*.39))
-f.part.material.color.set([fast?white:0xd91e1c,0x2d353b,fast?navy:white,0x8a9294][i%4])
+f.part.scale.set(h,i<19?h*.71:.055+rand()*.15,h*(.18+rand()*.39))
+if(i===1)f.part.scale.setScalar(.86)
+if(i===0)f.part.scale.setScalar(fast?1.66:.94)
+f.part.material.color.set(i<2?0x424348:[[0xd91e1c,white,white,0x086779,0xffae32,0x536577][chosenPlane],0x2d353b,fast?navy:white,0x8a9294][i%4])
 f.part.position.set(rand()*3-1.5,waterHit?1:0,rand()*3-1.5)
 f.part.rotation.set(pitch,-heading,bank)
 f.v=V(cos(a)*v+sin(heading)*push,3+rand()*(waterHit?7:12),sin(a)*v-cos(heading)*push)
@@ -100,7 +108,7 @@ function blast(s){
  m.position.set((x*e+sin(impactDir)*carry)*d,y*age*e-6.4*age*age,(z*e-cos(impactDir)*carry)*d)
  m.scale.set(.12,.15+.84*exp(-age*1.2),1);m.material.rotation=-x*.068
  m.material.color.setRGB(1,.25+.72*exp(-age*2),.08);m.material.opacity=clamp(2-age);m.visible=m.position.y>-.68&&age<2;continue}
- let age=Math.max(0,s-.13*q),duration=smoke?4.2:1.18
+ let age=Math.max(0,s-.13*q),duration=smoke?5.45:1.18
  let cycle=(r+age/duration)%1,rise=Math.min(cycle,age/duration)
  let cone=smoke?.12+.42*rise:.12+.16*exp(-age*3)
  let travel=drift*(.15+.77*q),gust=windNow*.23*rise*duration
@@ -111,11 +119,99 @@ function blast(s){
  if(smoke){
  let gray=.045+.12*q+.11*rise
  m.material.color.setRGB(gray+.55*exp(-age*2),gray+.12*exp(-age*3),gray*.95)
- m.material.opacity=clamp(s*2)*sin(PI*cycle)*.81*clamp((15-s)/6)*(.4+.6*fuel)
+ m.material.opacity=clamp(s*2)*sin(PI*cycle)*.81*clamp((15-s)/6)*(.55+.45*fuel)
  }else{
  let hot=exp(-age*4)
  m.material.color.setRGB(1,.12+.56*(1-cycle)+.31*hot,.03+.63*hot)
- m.material.opacity=(1-cycle)*clamp((7-s)/3)*(.7+.3*sin(19*s+x))*fuel
+ m.material.opacity=(1-cycle)*clamp((10-s)/5)*(.52+.48*clamp(s-1))*(.7+.3*sin(19*s+x))*fuel
  }}
- if(s>15)fire.visible=false
+ ignition(s);if(s>15){fire.visible=false;U.blastLight.value.w=0}
+}
+
+// A rolling combustion front with cooler carbon pockets and ballistic cinders.
+const blastGeo=new T.IcosahedronGeometry(1,9)
+const blastVertex=`uniform float age,phase;varying vec3 localP,faceN;
+void main(){
+ vec3 p=position;
+ float t=age*2.7+phase;
+ float swirl=sin(p.y*5.+t)*sin(p.x*7.+p.z*3.+t*.3)*cos(p.z*5.-t);
+ float billow=sin(12.*p.z+t)*sin(p.y*14.-t)*sin(p.x*10.);
+ p*=1.+.18*swirl+.079*billow;
+ localP=p;faceN=normalMatrix*normal;
+ gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}`
+const blastFragment=`uniform float age,phase,life;uniform sampler2D noiseTex;varying vec3 localP,faceN;
+void main(){
+ float a=age/life;
+ vec3 p=localP*.161-vec3(0.,age*.19,0.);
+ vec2 uv=p.xy+p.z*vec2(.67,-.53)+phase;
+ vec2 warp=vec2(texture2D(noiseTex,uv*.82).r,texture2D(noiseTex,p.zy+phase).r)-.5;
+ float field=texture2D(noiseTex,uv+warp*.096).r*.55+texture2D(noiseTex,p.zy*2.34+warp*.17).r*.32+texture2D(noiseTex,p.xz*5.3+age*.14).r*.13;
+ float rim=1.-abs(normalize(faceN).z);
+ float heat=clamp(.98-1.13*a+(field-.49)*2.2-.24*rim-.10*localP.y,0.,1.);
+ vec3 soot=vec3(.058,.047,.044)+vec3(.14,.125,.112)*(.5+.5*localP.y)*field;
+ vec3 c=mix(soot,vec3(.85,.105,.01),smoothstep(.04,.45,heat));
+ c=mix(c,vec3(1.,.69,.09),smoothstep(.37,.77,heat));
+ c=mix(c,vec3(1.,.986,.81),smoothstep(.72,.99,heat));
+ float opacity=smoothstep(.0,.05,a)*(1.-smoothstep(.57,1.,a))*(1.-smoothstep(.54,.99,rim+.29*(.5-field)));
+ gl_FragColor=vec4(c,opacity);
+}`
+const rollingFire=Array.from({length:12},(_,i)=>{
+ let mat=new T.ShaderMaterial({uniforms:{age:{value:0},phase:{value:.27*i},life:{value:1.3+.39*(i%4)},noiseTex:U.vapor},
+ vertexShader:blastVertex,fragmentShader:blastFragment,transparent:true,depthWrite:false})
+ let m=mesh(fire,blastGeo,mat,0,0,0)
+ m.renderOrder=1;return m
+})
+const coreFlash=new T.Sprite(new T.SpriteMaterial({map:glowMap,transparent:true,blending:T.AdditiveBlending,depthWrite:false,color:0xffc36a}))
+fire.add(coreFlash);coreFlash.renderOrder=3
+const sparksN=320,sparkField=new T.BufferGeometry()
+const sparkPos=new T.BufferAttribute(new Float32Array(sparksN*6),3)
+const sparkCol=new T.BufferAttribute(new Float32Array(sparksN*6),3)
+sparkField.setAttribute('position',sparkPos);sparkField.setAttribute('color',sparkCol)
+const splinters=new T.LineSegments(sparkField,new T.LineBasicMaterial({vertexColors:true,transparent:true,depthWrite:false,blending:T.AdditiveBlending}))
+splinters.frustumCulled=false;splinters.renderOrder=2;fire.add(splinters)
+const jetsOfSparks=Array.from({length:sparksN},(_,i)=>{
+ let angle=i*2.399963,r=9+rand()*44
+ return [sin(angle)*r,rand()**2*33+2,cos(angle)*r,rand()*.35,.45+rand()*1.67]
+})
+const embers=Array.from({length:16},(_,i)=>{
+ let m=new T.Sprite(new T.SpriteMaterial({map:glowMap,color:0xff802b,blending:T.AdditiveBlending,transparent:true,depthWrite:false}))
+ m.renderOrder=2;wreck.add(m);return m
+})
+function ignition(s){
+ let e=strikeEnergy,dirX=sin(impactDir),dirZ=-cos(impactDir),fuel=clamp((e-.35)*1.9)
+ let secondary=exp(-(((s-.82)/.17)**2))*fuel
+ let burst=exp(-s*8.2)+.33*secondary
+ flash.intensity+=e*(5400*burst+490*exp(-s*1.6))*fuel
+ coreFlash.position.set(dirX*carry*.2,e*2.8,dirZ*carry*.2)
+ coreFlash.scale.setScalar(e*(26+21*exp(-s*4)));coreFlash.material.opacity=fuel*burst*1.96
+ U.blastLight.value.set(fire.position.x,fire.position.y+2,fire.position.z,fuel*e*(burst*2.7+.41*exp(-s*.68)))
+ for(let [i,m] of rollingFire.entries()){
+  let a=i*2.39996,age=s-(i<8?.023*i:.57+.062*(i-8))
+  m.visible=fuel>.02&&age>0&&age<m.material.uniforms.life.value
+  if(!m.visible)continue
+  m.material.uniforms.age.value=age
+  let swell=1-exp(-age*5),radius=e*(i?2.45+i%4*.74:5.3)*swell*(1+age*.32)*(.55+.45*fuel)
+  let drift=carry*swell*(i<8?.17+.063*i:.81),r=i?swell*e*(2+i%5):0
+  m.position.set(dirX*drift+sin(a)*r+windNow*.14*age,e*(.38+age*(2.2+i%4)+swell*(i%3)),dirZ*drift+cos(a)*r)
+  m.rotation.set(a+age*.77,age*(i%2?1:-1)*.56,age*.41)
+  m.scale.set(radius,radius*(.92+age*.24),radius)
+ }
+ splinters.visible=s<2.6
+ if(splinters.visible){
+ for(let i=0;i<sparksN;i++){
+  let [x,y,z,delay,lifetime]=jetsOfSparks[i],age=s-delay
+  for(let j=0;j<2;j++){
+   let a=Math.max(0,age-j*.044),drag=(1-exp(-a*1.5))/1.5,h=y*a*sqrt(e)-6.2*a*a
+   let intensity=age<0||h< -1?0:clamp((lifetime-age)*2)*(j?.08:1)
+   sparkPos.setXYZ(i*2+j,(x*e+dirX*carry)*drag,h,(z*e+dirZ*carry)*drag)
+   sparkCol.setXYZ(i*2+j,intensity,intensity*(.28+.62*exp(-age*3)),intensity*.17)
+  }
+ }
+ sparkPos.needsUpdate=sparkCol.needsUpdate=true
+ }
+ for(let [i,m] of embers.entries()){
+  let f=wreckPart[i];m.position.copy(f.part.position)
+  m.material.opacity=fuel*clamp(3+i%3-s)*(.73+.24*sin(41*s+i))
+  m.scale.setScalar((1.1+i%4*.44)*e)
+ }
 }

@@ -232,7 +232,7 @@ rain.visible=weather>=3&&cam.position.y<U.base.value+275;if(rain.visible){rain.p
 let q=cam.position,high=clamp((q.y-U.base.value)/(225+U.cloud.value*160))
 let density=clamp((.09+U.cloud.value*.40)*sin(PI*high))
 scene.fog.density=U.fog.value*.73+.007*density
-if(now-prev>120){hud();prev=now}effects(seconds,dt);renderClouds();renderer.render(scene,cam);requestAnimationFrame(frame)}
+if(now-prev>120){hud();prev=now}effects(seconds,dt);renderClouds();glazingStep(dt);renderer.render(scene,cam);requestAnimationFrame(frame)}
 audioIcon();setupDispatch();hud();requestAnimationFrame(frame)
 
 $('com').onclick=requestTower;addEventListener('resize',()=>menuRendered=false)
