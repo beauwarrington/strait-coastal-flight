@@ -1,0 +1,361 @@
+const T=THREE,V=(...a)=>new T.Vector3(...a),scene=new T.Scene,cam=new T.PerspectiveCamera(53,1,.15,26000),renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'})
+document.body.prepend(renderer.domElement)
+let quality=1,elapsedBudget=0,sampleCount=0
+function resize(){cam.aspect=innerWidth/innerHeight;cam.fov=cam.aspect<1?69:53;cam.updateProjectionMatrix();renderer.setPixelRatio(Math.min(2,devicePixelRatio*1.16,Math.sqrt(3150000/(innerWidth*innerHeight)))*quality);renderer.setSize(innerWidth,innerHeight)}
+onresize=resize;resize()
+function adaptQuality(ms){
+if(document.hidden||ms<=0)return
+elapsedBudget+=Math.min(ms,150);sampleCount++
+if(sampleCount<14||elapsedBudget<1400)return
+let avg=elapsedBudget/sampleCount,old=quality
+if(avg>43)quality=Math.max(.8,quality-.08)
+else if(avg<20&&sampleCount>65)quality=Math.min(1,quality+.035)
+sampleCount=elapsedBudget=0
+if(old!==quality)resize()
+}
+let seed=457
+function rand(){seed=seed*16807%2147483647;return seed/2147483647}
+const {sin,cos,abs,exp,sqrt,PI,floor,hypot}=Math,clamp=(v,a=0,b=1)=>Math.min(b,Math.max(a,v)),mix=(a,b,t)=>a+(b-a)*t
+let data=Uint8Array.from({length:65536},()=>rand()*256),tex=new T.DataTexture(data,256,256,T.RedFormat);tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.magFilter=tex.minFilter=T.LinearFilter;tex.needsUpdate=true
+function noise(x,z){let i=floor(x),j=floor(z),u=x-i,v=z-j;u*=u*(3-2*u);v*=v*(3-2*v);let a=(j&255)*256,b=((j+1)&255)*256,c=i&255,d=(i+1)&255;return mix(mix(data[a+c],data[a+d],u),mix(data[b+c],data[b+d],u),v)/255}
+const islands=[[247,200,142,162,64],[-350,-650,137,240,75],[1180,-680,440,640,250],[820,810,150,230,98],[1840,200,190,136,90],[2400,1320,550,754,310],[-980,2080,830,500,520],[220,2670,290,540,195],[2130,-2270,580,430,330],[3450,-380,590,790,490]]
+function height(x,z){
+let n=noise(x/640,z/640),f=noise(x/214,z/214)*.52+noise(x/81,z/81)*.26+noise(x/32,z/32)*.14+noise(x/14,z/14)*.08
+let dist=Math.max(-x-760+sin(z*.003)*235-z*.08,-z-2050+420*cos(x*.003)-x*.37, z-3650-355*sin(x*.003))
+let h=Math.min(1.2,(dist+(n-.5)*800+(f-.5)*410)/900)*(132+n*425+f*260)-90
+if(z< -1250)h=mix(h,Math.min(h,12+Math.pow(abs(x-295-430*sin(z*.003)+120*(n-.5))/920,1.8)*540+f*54),clamp((-z-1250)/600))
+if(x< -1350)h=mix(h,Math.min(h,24+Math.pow(abs(z-280-480*sin(x*.003))/750,1.8)*470+f*62),clamp((-x-1350)/650))
+for(let i=0;i<islands.length;i++){let [a,b,w,l,m]=islands[i],dx=(x-a)/w,dz=(z-b)/l;if(abs(dx)<1.7&&abs(dz)<1.7)h=Math.max(h,m*(.83-Math.pow(dx*dx+dz*dz,.72)+.85*(f-.43)))}
+if(abs(x)<310&&abs(z+1050)<950){let edge=Math.max((abs(x)-69)/145,(abs(z+1050)-763)/129);h=mix(6,h,clamp(edge+(f-.5)*.26*clamp(edge*3)))}
+return Math.max(-160,h)*clamp((5750-Math.max(abs(x),abs(z)))/700)-70*clamp((5300-Math.max(0,10600-Math.max(abs(x),abs(z))))/400)}
+// Seamless fractal noise for the small turbulent edges of cloud banks.
+let vaporData=new Uint8Array(512*512)
+for(let j=0;j<512;j++)for(let i=0;i<512;i++){
+let v=0
+for(let o=0;o<5;o++){
+let n=16<<o,x=i*n/512,z=j*n/512,a=floor(x),b=floor(z),c=(a+1)%n,d=(b+1)%n
+let u=x-a,w=z-b;u*=u*(3-2*u);w*=w*(3-2*w)
+v+=mix(mix(data[a+256*b],data[c+256*b],u),mix(data[a+256*d],data[c+256*d],u),w)*[.51,.25,.135,.07,.035][o]}
+vaporData[i+j*512]=v}
+let vapor=new T.DataTexture(vaporData,512,512,T.RedFormat)
+vapor.magFilter=vapor.minFilter=T.LinearFilter;vapor.wrapS=vapor.wrapT=T.RepeatWrapping;vapor.needsUpdate=true
+const U={strike:{value:new T.Vector3(0,0,-1)},base:{value:355},windSpeed:{value:6},vapor:{value:vapor},coast:{value:null},tower:{value:V()},sweep:{value:V()},tm:{value:0},sun:{value:V()},day:{value:1},dusk:{value:0},cloud:{value:.27},fog:{value:.00024},tex:{value:tex}}
+const commonSource=`
+uniform float tm,day,dusk,cloud,fog;
+uniform vec3 sun;
+uniform sampler2D tex,coast,vapor;
+uniform float base,windSpeed;
+uniform vec3 tower,sweep;
+float ground(vec2 x){return texture2D(coast,(x/11600.+.5)*(724./725.)+.5/725.).r*1020.-170.;}
+float shade(vec3 pt){
+float v=0.;
+for(int i=1;i<=5;i++){
+float r=float(i*i)*22.;
+v=max(v,(ground(pt.xz+sun.xz*r)-pt.y)/r-sun.y);
+}
+return 1.-smoothstep(.01,.22,v)*.78;
+}
+float lantern(vec3 pt){
+vec3 l=pt-tower;
+return pow(max(dot(normalize(l),sweep),0.),72.)*exp(-length(l)*.003)*(.09+1.7*(1.-day));}
+
+varying vec3 p;
+float n(vec2 q){return texture2D(tex,(q+.5)/256.).r;}
+float fb(vec2 q){return n(q)*.48+n(q*2.07)*.26+n(q*4.13)*.15+n(q*8.4)*.075+n(q*16.8)*.035;}
+vec3 horizon(){return mix(vec3(.108,.17,.274),mix(vec3(.70,.84,.96),vec3(1.,.63,.37),dusk),day);}
+vec3 lightColor(){return mix(vec3(1.),vec3(1.15,.82,.59),dusk);}
+vec3 haze(vec3 c,vec3 ray){float f=1.-exp(-length(ray)*fog);float g=max(0.,dot(normalize(ray),sun));return mix(c,horizon()+vec3(.32,.19,.08)*pow(g,8.)*day,f);}
+vec2 drift(){return vec2(2.2+windSpeed*.51,1.4)*tm;}
+float weatherMap(vec2 q){return texture2D(vapor,(q-drift())*.000135).r;}
+float cloudShadow(vec3 x){
+float altitude=base+110.-x.y;
+vec2 q=x.xz+sun.xz*max(0.,altitude)/max(.32,sun.y);
+return 1.-.29*day*smoothstep(.62-cloud*.22,.81-cloud*.19,weatherMap(q))*smoothstep(0.,105.,altitude);}
+float density(vec3 q,float h){
+float field=weatherMap(q.xz+vec2(92.,-42.)*h);
+float fine=texture2D(vapor,(q.xz-drift()*.85+q.y*vec2(.53,.92))*.00055).r;
+float bias=.665-.307*cloud+.23*pow(abs(h-.42)*1.66,2.);
+return smoothstep(bias-.06,bias+.105,field+.52*(fine-.5))*smoothstep(.0,.14,h)*(1.-smoothstep(.63,1.,h));}
+`
+const cloudTarget=new T.WebGLRenderTarget(400,250,{depthBuffer:false})
+const skyPass=new T.Scene(),screenSize=new T.Vector2()
+U.screen={value:screenSize};U.bankMap={value:cloudTarget.texture}
+const cloudQuad=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
+uniforms:{...U,bankMap:{value:null},unproject:{value:cam.projectionMatrixInverse},basis:{value:cam.matrixWorld}},
+vertexShader:`uniform mat4 unproject,basis;varying vec3 p;
+void main(){gl_Position=vec4(position.xy,0.,1.);
+p=mat3(basis)*(unproject*vec4(position.xy,1.,1.)).xyz;}`,
+fragmentShader:commonSource+`vec4 march(vec3 ray){
+float len=length(ray);vec3 d=ray/len;
+float y=abs(d.y)<.0001?.0001:d.y,deep=225.+cloud*160.;
+float a=(base-cameraPosition.y)/y,b=a+deep/y;
+float nearD=max(0.,min(a,b)),farD=min(min(len,6400.),max(a,b));
+if(farD<=nearD)return vec4(0.);
+float stride=(farD-nearD)/30.;
+float jitter=n(mod(gl_FragCoord.xy,256.));
+float transmission=1.;vec3 rgb=vec3(0.);
+float phase=pow(max(dot(d,sun),0.),6.);
+vec3 warm=lightColor();
+for(int i=0;i<30;i++){
+float dist=nearD+(float(i)+.35+.30*jitter)*stride;
+vec3 q=cameraPosition+d*dist;float h=clamp((q.y-base)/deep,0.,1.);
+float rho=density(q,h);
+if(rho>.007){
+float optical=1.-exp(-rho*min(stride,145.)*.018);
+float lit=clamp(.43+.72*h-.50*weatherMap(q.xz+sun.xz*102.+vec2(92.,-42.)*h)+.34*(1.-rho),0.,1.);
+vec3 color=mix(vec3(.29,.375,.5),vec3(1.08,1.08,1.06)*warm,lit)+phase*vec3(.42,.32,.23)*(1.-rho*.63);
+color=mix(color*(.117+.91*day),horizon(),1.-exp(-dist*.00016));
+rgb+=color*optical*transmission;transmission*=1.-optical;
+if(transmission<.015)break;
+}}
+return vec4(rgb,1.-transmission);}
+
+void main(){gl_FragColor=march(normalize(p)*12000.);}`}))
+cloudQuad.frustumCulled=false;skyPass.add(cloudQuad)
+function renderClouds(){
+renderer.getDrawingBufferSize(screenSize)
+let ratio=Math.min(.52*quality,Math.sqrt(250000/(screenSize.x*screenSize.y)))
+cloudTarget.setSize(Math.round(screenSize.x*ratio),Math.round(screenSize.y*ratio))
+renderer.setRenderTarget(cloudTarget);renderer.render(skyPass,cam);renderer.setRenderTarget(null)}
+const veil=`
+uniform sampler2D bankMap;uniform vec2 screen;
+vec3 clouds(vec3 bg,vec3 ray){
+float len=length(ray),r=ray.y/len;
+float y=abs(r)<.0001?.0001:r;
+float a=(base-cameraPosition.y)/y,b=a+(225.+cloud*160.)/y;
+float entry=max(0.,min(a,b)),exitD=min(6400.,max(a,b));
+if(len<=entry||exitD<=entry)return bg;
+float weight=smoothstep(0.,min(490.,exitD-entry),len-entry);
+vec4 vaporSample=texture2D(bankMap,gl_FragCoord.xy/screen);
+return bg*(1.-vaporSample.a*weight)+vaporSample.rgb*weight;}
+`
+const common=commonSource+veil
+function veilObjects(parent){
+parent.traverse(o=>{
+if(!o.material||o.material.isShaderMaterial)return
+o.material.onBeforeCompile=program=>{
+Object.assign(program.uniforms,{base:U.base,cloud:U.cloud,bankMap:U.bankMap,screen:U.screen})
+program.vertexShader='varying vec3 rayWorld;\n'+program.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\nrayWorld=(modelMatrix*vec4(transformed,1.)).xyz-cameraPosition;')
+program.fragmentShader='varying vec3 rayWorld; uniform float base,cloud;\n'+veil+program.fragmentShader.replace('#include <fog_fragment>','#include <fog_fragment>\ngl_FragColor.rgb=clouds(gl_FragColor.rgb,rayWorld);')
+}
+})}
+function shader(geo,vert,frag,parent=scene){let m=new T.Mesh(geo,new T.ShaderMaterial({uniforms:U,side:T.DoubleSide,vertexShader:'varying vec3 p;'+(vert?'varying vec3 norm;':'')+(vert.includes('swell')?waveSource:'')+'void main(){p=(modelMatrix*vec4(position,1.)).xyz;'+vert+'gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}',fragmentShader:common+frag}));parent.add(m);return m}
+let sky=shader(new T.SphereGeometry(18000,32,24),'',`
+void main(){
+vec3 d=normalize(p-cameraPosition);
+float g=max(0.,dot(d,sun)),v=max(0.,d.y);
+vec3 c=mix(horizon(),mix(vec3(.015,.023,.074),vec3(.055,.31,.61),day),1.-exp(-v*4.));
+c+=day*vec3(1.,.74,.45)*(.33*pow(g,7.)+.65*pow(g,130.)+2.*pow(g,1600.)+smoothstep(.99990,.99996,g));
+if(d.y>.003){
+vec2 q=d.xz/(v+.015)*2.3+tm*.009;
+q+=vec2(.79*fb(q*.55),.52*fb(q*.74));float a=fb(q),b=smoothstep(.555-cloud*.13,.765-cloud*.13,a)*smoothstep(.008,.13,v);
+vec3 cl=mix(vec3(.52,.6,.68),vec3(1.12,1.09,1.03),clamp(.55+5.*(a-fb(q+sun.xz*.22))+g*.32-cloud*.48,0.,1.));
+cl+=vec3(1.,.76,.51)*pow(g,5.)*(1.-b)*.55;c=mix(c,cl*lightColor()*(day*.92+.08),b*.46);
+float moon=max(dot(d,normalize(vec3(-.42,.24,-1.))),0.);
+c+=(1.-day)*(1.-b*.85)*(step(.997,n(floor(d.xy*810.)))*.6+vec3(.68,.82,1.)*(.23*pow(moon,80.)+smoothstep(.99972,.99982,moon)));
+}
+gl_FragColor=vec4(clouds(mix(c,horizon()*.83,cloud*.23),p-cameraPosition),1.);}`)
+sky.renderOrder=8
+// Nonuniform grid keeps short waves resolved near the aircraft.
+let seaGrid=new T.PlaneGeometry(2,2,272,272).rotateX(-PI/2)
+let seaPos=seaGrid.attributes.position
+function reach(x){return x*(315+13200*x**4)}
+for(let i=0;i<seaPos.count;i++)seaPos.setXYZ(i,reach(seaPos.getX(i)),0,reach(seaPos.getZ(i)))
+const swellMath=`
+vec3 swell(vec2 pos){
+pos+=vec2(sin(pos.y*.024+tm*.12)*5.+sin(dot(pos,vec2(.008,.012)))*8.,sin(pos.x*.017-tm*.12)*7.+sin(pos.y*.011)*4.);
+vec4 phase=vec4(dot(pos,vec2(.097,.184)),dot(pos,vec2(-.207,.115)),dot(pos,vec2(.296,.217)),dot(pos,vec2(.076,.486)))-tm*vec4(1.43,1.535,1.89,2.197);
+vec4 slope=cos(phase)*vec4(.56,.33,.193,.116);
+return vec3(dot(sin(phase),vec4(.56,.33,.193,.116)),dot(slope,vec4(.097,-.207,.296,.076)),dot(slope,vec4(.184,.115,.217,.486)));}
+`
+const waveSource='uniform float tm,windSpeed,cloud;'+swellMath
+let water=shader(seaGrid,'p.y=swell(p.xz).x*(.28+.026*windSpeed+.31*cloud)*(1.-smoothstep(600.,1800.,distance(p.xz,cameraPosition.xz)));',swellMath+`
+uniform vec3 strike;
+float wave(vec2 q){
+return texture2D(vapor,q*.04+tm*vec2(.006,.012)).r*.7+texture2D(vapor,q*.083-tm*vec2(.012,.026)).r*.3;
+}
+void main(){
+vec3 ray=p-cameraPosition,d=normalize(ray);
+float dist=length(ray),depth=max(0.,-ground(p.xz)),shoal=exp(-depth*.042);
+vec2 q=mat2(.86,.51,-.51,.86)*p.xz*vec2(.072,.22);
+float w=wave(q);
+vec3 sea=swell(p.xz);
+float strength=.28+.026*windSpeed+.31*cloud;
+vec2 slopes=sea.yz*strength/(1.+dist*.0022);
+vec2 detail=vec2(wave(q+vec2(.073,0)),wave(q+vec2(0,.084)))-w;
+vec2 rip=p.xz*vec2(.38,1.22)+tm*vec2(.39,-.86);
+vec2 micro=vec2(n(rip)-n(rip+vec2(.23,0)),n(rip)-n(rip+vec2(0,.22)));
+slopes+=detail*vec2(.48,.81)*(.64+strength)/(1.+dist*.0026)+micro*.32/(1.+dist*.006);
+float age=max(0.,strike.z),rad=length(p.xz-strike.xy);
+float ring=exp(-abs(rad-8.*age)/(1.2+.64*age))*exp(-age*.29)*step(0.,strike.z);
+slopes+=normalize(p.xz-strike.xy+vec2(.001))*.34*ring*sin(rad*2.-age*16.);
+vec3 N=normalize(vec3(-slopes.x,1.,-slopes.y));
+vec3 r=reflect(d,N);
+float sp=max(dot(r,sun),0.),fr=pow(1.-clamp(dot(N,-d),0.,1.),3.7);
+float occ=shade(p);
+float bank=texture2D(vapor,p.xz*.00029).r;
+vec3 deep=mix(vec3(.014,.123,.186),vec3(.008,.317,.362),bank);
+vec3 c=mix(deep,vec3(.058,.607,.56),shoal*.89)*(.91+.18*w);
+vec3 skyLight=mix(horizon(),vec3(.13,.35,.55),smoothstep(.02,.72,r.y));
+float hills=0.;
+for(int i=1;i<=6;i++){
+float s=float(i*i)*57.;
+hills=max(hills,smoothstep(-.06,.13,ground(p.xz+r.xz*s)/s-r.y)*exp(-s*.00046));}
+c=mix(c,mix(skyLight,vec3(.095,.17,.16),hills),.05+fr*.83)*(.72+.28*occ);
+c+=vec3(1.,.84,.63)*(.24*pow(sp,20.)+.59*pow(sp,510.)+1.25*pow(sp,3200.))*(1.-cloud)*occ;
+float froth=texture2D(vapor,p.xz*.012-vec2(.012,.028)*tm).r;
+float ridge=sea.x*.65+.19*sin(dot(p.xz,vec2(.067,.66))-tm*2.57+w*3.)+.8*(w-.5)+.38*(froth-.5);
+float cap=smoothstep(.86-.125*strength,1.09-.125*strength,ridge)*smoothstep(.39,.71,froth)*smoothstep(.25,1.3,strength);
+c=mix(c,vec3(.73,.87,.89),cap*(1.-smoothstep(200.,1350.,dist)));
+c*=cloudShadow(p);
+float surf=sin(.67*depth+tm*1.39+w*3.+n(p.xz*.06)*3.);
+float wake=step(0.,strike.z)*exp(-age*.28)*(ring*1.5+1.15*(1.-smoothstep(age*3.,age*7.+4.,rad)));
+float foam=(.34+smoothstep(.27,.96,surf)*.64)*exp(-depth*.159)+wake;
+c=mix(c,vec3(.82,.95,.975),clamp(foam*smoothstep(.18,.73,froth+.25*w),0.,1.));
+vec3 lampDir=normalize(tower-p);
+float glint=pow(max(0.,dot(r,lampDir)),120.)*exp(-length(tower-p)*.0017);
+float silver=pow(max(0.,dot(r,normalize(vec3(-.42,.24,-1.)))),250.);
+c=c*(.21+.79*day)+(1.-day)*vec3(.11,.16,.24)*(.18+silver*2.)+vec3(1.,.68,.29)*(lantern(p)*(.26+w)+glint*(1.-day)*2.1);
+gl_FragColor=vec4(clouds(haze(c,ray),ray),1.);}`)
+water.renderOrder=3;water.material.side=T.FrontSide
+const landFrag=`varying vec3 norm;
+void main(){vec3 N=normalize(norm);vec2 q=p.xz+vec2(.4,1.)*p.y;float a=fb(q*.026),b=n(q*.53),h=p.y;
+vec3 grass=mix(vec3(.036,.125,.104),vec3(.53,.61,.27),smoothstep(.27,.8,a));
+float seams=texture2D(vapor,vec2(q.x*.002,h*.009+q.x*.0006)).r;
+vec3 rock=mix(vec3(.17,.175,.19),vec3(.67,.64,.56),.51*a+.23*b+.26*seams);
+vec3 c=mix(rock,grass,smoothstep(.63,.87,N.y+(a-.5)*.39));
+c=mix(c,vec3(.97,.98,1.),smoothstep(605.,795.,h+a*160.+N.y*180.));
+c=mix(vec3(.86,.76,.55),c,smoothstep(1.,6.,h+b*3.));
+float diffuse=max(0.,dot(N,sun));
+c*=vec3(.34,.425,.52)+diffuse*lightColor()*1.17*shade(p);
+c*=.8+.2*smoothstep(.25,.59,fb(p.xz*.0017+tm*.001));c*=.68+b*.24+n(q*.12)*.27;
+if(h<.9)c=mix(vec3(.84,.96,.97),vec3(.04,.61,.61),smoothstep(.0,1.7,.9-h+b*1.2+sin(h*4.+tm)*.48));
+gl_FragColor=vec4(clouds(haze(c*cloudShadow(p)*(vec3(.14,.195,.29)*(1.-day)+day)+vec3(1.,.72,.37)*lantern(p),p-cameraPosition),p-cameraPosition),1.);}`
+const groundMeshes=[]
+function terrain(size,res,x,z){let g=new T.PlaneGeometry(size,size,res,res).rotateX(-PI/2).translate(x,0,z),pos=g.attributes.position
+for(let i=0;i<pos.count;i++){let a=pos.getX(i),b=pos.getZ(i);pos.setY(i,height(a,b)+(size<1000?.18:0))}
+if(size===11600){
+let pixels=Uint8Array.from({length:pos.count},(_,i)=>clamp((pos.getY(i)+170)/1020)*255)
+let map=new T.DataTexture(pixels,res+1,res+1,T.RedFormat)
+map.minFilter=map.magFilter=T.LinearFilter;map.needsUpdate=true;U.coast.value=map}
+groundMeshes.push({pos,size,res,cx:x,cz:z});g.computeVertexNormals();shader(g,'norm=normal;',landFrag)}
+terrain(11600,724,0,0);terrain(495,145,247,200)
+const hemi=new T.HemisphereLight(0xd7eeff,0x917e69,1.6),light=new T.DirectionalLight(0xfff4de,2.4)
+scene.add(hemi,light);scene.fog=new T.FogExp2(0xc1d9ea,.00027)
+// Fit roots to the actual triangles under each tree, including the lighthouse inset.
+function surfaceY(g,x,z){
+let {size,res,cx,cz,pos}=g,u=((x-cx)/size+.5)*res,v=((z-cz)/size+.5)*res
+if(u<0||v<0||u>=res||v>=res)return -300
+let a=floor(u),b=floor(v),k=b*(res+1)+a,x1=u-a,z1=v-b
+return (1-x1-z1>=0?pos.getY(k)*(1-x1-z1):pos.getY(k+res+2)*(x1+z1-1))+pos.getY(k+1)*Math.min(x1,1-z1)+pos.getY(k+res+1)*Math.min(z1,1-x1)}
+const woodland=new Map()
+let treeCount=0
+for(let i=0;i<430000;i++){
+let x=rand()*9300-4800,z=rand()*9120-4690
+if(i<169000){x=rand()*5000-2450;z=rand()*5400-3000}
+if(i<1550){x=247+rand()*320-160;z=200+rand()*330-165}
+if(abs(x)<115&&abs(z+1050)<950||hypot(x-247,z-200)<33)continue
+let g=groundMeshes[0],local=groundMeshes[1]
+let y=Math.max(surfaceY(g,x,z),surfaceY(local,x,z))
+if(y<6||y>595||noise(x/170,z/170)+noise(x/42,z/42)*.35<.43+(y/730)**3)continue
+let slope=hypot(surfaceY(g,x+6,z)-surfaceY(g,x-6,z),surfaceY(g,x,z+6)-surfaceY(g,x,z-6))
+if(slope>16)continue
+let h=(7+rand()*14)*(1-.34*clamp(y/640))
+let key=floor(x/640)+','+floor(z/640)
+if(!woodland.has(key))woodland.set(key,[])
+woodland.get(key).push(x,y-h*.085,z,h,rand(),rand());treeCount++}
+// Two intersecting branch profiles per fir, with a tapered trunk and ragged boughs.
+let fir=new T.BufferGeometry(),vtx=[],texCoords=[],index=[]
+for(let j=0;j<2;j++){
+for(let i=0;i<4;i++){
+vtx.push(j?0:(i%2-.5),floor(i/2),j?(i%2-.5):0)
+texCoords.push(i%2,floor(i/2))}
+let b=4*j;index.push(b,b+1,b+2,b+2,b+1,b+3)}
+fir.setAttribute('position',new T.Float32BufferAttribute(vtx,3));fir.setAttribute('uv',new T.Float32BufferAttribute(texCoords,2));fir.setIndex(index)
+let needles=new T.ShaderMaterial({uniforms:U,side:T.DoubleSide,vertexShader:`
+varying vec3 p;varying vec2 st;varying vec3 pine;
+void main(){
+st=uv;pine=instanceColor;
+p=(instanceMatrix*vec4(position,1.)).xyz;
+gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
+fragmentShader:common+`varying vec2 st;varying vec3 pine;
+void main(){
+float h=st.y,side=abs(st.x-.5)*2.;
+float twig=n(st*vec2(12.,60.)+pine.x*81.);
+float skirt=fract(h*6.+side*.45+twig*.21);
+float width=(1.-h)*(.66+.48*(1.-skirt)+.26*twig);
+if(side>width||h<.18&&side>.068)discard;
+float lit=.62+.51*h+.14*(1.-skirt)+.23*twig+.25*(st.x-.5)*sun.x;
+vec3 c=h<.18?vec3(.23,.15,.092):pine*lit;
+gl_FragColor=vec4(clouds(haze(c*cloudShadow(p)*lightColor()*(.18+.88*day),p-cameraPosition),p-cameraPosition),1.);
+}`})
+let obj=new T.Object3D
+for(let batch of woodland.values()){
+let trees=new T.InstancedMesh(fir,needles,batch.length/6)
+for(let j=0;j<batch.length;j+=6){
+let x=batch[j],y=batch[j+1],z=batch[j+2],h=batch[j+3],r=batch[j+4],b=batch[j+5]
+obj.position.set(x,y,z);obj.scale.set(h*(.43+r*.23),h,h*(.43+r*.23));obj.rotation.y=b*PI;obj.updateMatrix()
+trees.setMatrixAt(j/6,obj.matrix);trees.setColorAt(j/6,new T.Color(.045+r*.128,.132+r*.164,.085+b*.085))}
+trees.computeBoundingSphere();scene.add(trees)}
+woodland.clear()
+function group(parent,x=0,y=0,z=0){let g=new T.Group;parent.add(g);g.position.set(x,y,z);return g}
+function mesh(g,geo,c,x,y,z){let m=new T.Mesh(geo,c.isMaterial?c:new T.MeshPhongMaterial({color:c,shininess:55}));m.position.set(x,y,z);g.add(m);return m}
+function box(g,c,x,y,z,w,h,l){return mesh(g,new T.BoxGeometry(w,h,l),c,x,y,z)}
+function cyl(g,c,x,y,z,a,b,h,k=24){return mesh(g,new T.CylinderGeometry(a,b,h,k),c,x,y,z)}
+let red=0xc41b16,white=0xfffaf0,black=0x14212b,beacon=group(scene,247,height(247,200)-4,200)
+for(let i=0;i<5;i++)cyl(beacon,i%2?red:white,0,5+10*i,0,8-i*.7,8.7-i*.7,10)
+cyl(beacon,black,0,50,0,7,6,2);cyl(beacon,black,0,60,0,.1,6,5)
+let lamp=new T.MeshBasicMaterial({color:0xffec95});cyl(beacon,lamp,0,54,0,4,4,7)
+for(let i=0;i<12;i++){let a=i*PI/6;cyl(beacon,black,4*sin(a),54,4*cos(a),.23,.23,7);cyl(beacon,black,6.7*sin(a),52,6.7*cos(a),.12,.12,2)}
+mesh(beacon,new T.TorusGeometry(6.7,.16,5,32),black,0,53,0).rotation.x=PI/2
+box(beacon,white,-14,5,0,17,16,13);cyl(beacon,red,-14,15,0,0,14,6,4).rotation.y=PI/4
+let beam=group(beacon,0,54,0);
+const plane=group(scene),cessna=group(plane),jet=group(plane),glass=new T.MeshPhongMaterial({color:0x16334a,specular:0xaddfff,shininess:12}),paint=new T.MeshPhongMaterial({color:0xe51017,specular:0xffbca9,shininess:40}),navy=0x122f50
+function oval(g,c,x,y,z,w,h,l){let m=mesh(g,new T.SphereGeometry(1,40,24),c,x,y,z);m.scale.set(w,h,l);return m}
+function rod(g,c,a,b,r){let mid=a.clone().lerp(b,.5),m=cyl(g,c,...mid.toArray(),r,r,a.distanceTo(b),10);m.quaternion.setFromUnitVectors(V(0,1,0),b.clone().sub(a).normalize());return m}
+function loft(g,sections,col){let v=[],idx=[]
+sections.forEach(([z,w,h,y],i)=>{for(let j=0;j<80;j++){let a=j*PI/40;v.push(w*cos(a),y+h*sin(a),z);let k=i*80+j,l=i*80+(j+1)%80;if(i)idx.push(k,k-80,l,l,k-80,l-80)}})
+let geo=new T.BufferGeometry;geo.setAttribute('position',new T.Float32BufferAttribute(v,3));geo.setIndex(idx);geo.computeVertexNormals();return mesh(g,geo,col,0,0,0)}
+function fin(g,c,pts,w){let s=new T.Shape;pts.forEach(([z,y],i)=>i?s.lineTo(-z,y):s.moveTo(-z,y));s.closePath();let m=mesh(g,new T.ExtrudeGeometry(s,{depth:w,bevelSize:.015,bevelThickness:.015,bevelSegments:2}),c,-w/2,0,0);m.rotation.y=PI/2;return m}
+function wing(g,c,base,tip,a,b,chord,end,up=0,thick=.12){let geo=new T.BufferGeometry,vs=[],ix=[]
+for(let i=0;i<=32;i++){let t=i/32;for(let j=0;j<64;j++){let r=j*PI/32;vs.push(mix(base,tip,t),up*t+sin(r)*thick*(1-.55*t)*(1-.33*cos(r)),mix(a,b,t)+cos(r)*mix(chord,end,t)*.5);let k=i*64+j,l=i*64+(j+1)%64;if(i)ix.push(k,l,k-64,l,l-64,k-64)}}
+geo.setAttribute('position',new T.Float32BufferAttribute(vs,3));geo.setIndex(ix);if(tip<0){for(let i=0;i<ix.length;i+=3){let a=ix[i];ix[i]=ix[i+1];ix[i+1]=a}geo.setIndex(ix)}geo.computeVertexNormals();let m=mesh(g,geo,c,0,0,0);m.material.side=T.DoubleSide;return m}
+loft(cessna,[[-3,.02,.02,0],[-2.84,.44,.43,0],[-2.4,.59,.54,0],[-1.55,.65,.59,0],[-.84,.72,.82,.1],[.62,.72,.82,.1],[1.48,.55,.54,.13],[2.5,.34,.32,.22],[4.85,.1,.14,.38],[5,0,0,.4]],paint)
+oval(cessna,glass,0,.45,.06,.745,.59,1.5)
+oval(cessna,glass,0,.47,.8,.61,.43,.73).rotation.x=.27
+let prop=group(cessna,0,0,-3);oval(prop,black,0,0,0,.065,1.06,.046);oval(prop,white,0,0,-.06,.18,.18,.28)
+cyl(prop,new T.MeshBasicMaterial({color:0x888888,transparent:true,opacity:.13}),0,0,0,1,1,.014,48).rotation.x=PI/2
+fin(cessna,paint,[[2.35,.38],[3.5,.85],[4.35,2.01],[4.95,2.01],[4.93,.36]],.13)
+fin(cessna,white,[[3.78,1.27],[4.93,1.54],[4.93,1.72],[3.95,1.49]],.14)
+loft(jet,[[-7,0,0,-.22],[-6.4,.59,.5,-.13],[-5.1,.89,.89,0],[-4.1,1,1,0],[2.9,1,1,0],[4,.88,.85,.12],[6,.47,.5,.46],[7.8,0,0,.85]],white)
+oval(jet,glass,0,.39,-5.1,.87,.52,1.02)
+fin(jet,navy,[[3.7,.69],[6.37,3.56],[7.21,3.56],[7.1,.66]],.19)
+fin(jet,0xcfa45c,[[5.7,2.8],[7.2,3.07],[7.2,3.23],[5.9,3]],.21)
+for(let s of [-1,1]){
+let main=group(cessna,0,.93,-.25)
+wing(main,paint,0,5.46*s,0,.18,1.77,1.04,.19)
+oval(main,paint,s*5.46,.19,.18,.08,.06,.52)
+for(let t of [.78,.84])wing(main,white,s*t*5.46,s*(t+.032)*5.46,.18*t,.18*(t+.032),1.78-.73*t,1.78-.73*(t+.032),.006,.128*(1-.55*t)).position.y=t*.19
+rod(main,0x791911,V(s*1.1,.04,.81),V(s*5.4,.19,.7),.014)
+rod(cessna,white,V(.53*s,-.48,.12),V(3.55*s,1.04,-.35),.045)
+rod(cessna,paint,V(.68*s,-.11,.44),V(.66*s,.92,.44),.052)
+rod(cessna,white,V(.68*s,.05,.37),V(.37*s,.27,2.45),.065);rod(cessna,white,V(.37*s,.27,2.45),V(.08*s,.43,4.89),.045)
+rod(cessna,white,V(.46*s,-.43,.45),V(1.24*s,-1.37,.57),.058)
+for(let [x,z] of [[1.24*s,.57],[0,-2.15]]){
+rod(cessna,black,V(x,-1.12,z),V(x,-1.43,z),.04);oval(cessna,black,x,-1.44,z,.105,.245,.244);oval(cessna,paint,x,-1.34,z,.15,.185,.4)}
+wing(cessna,paint,0,2.03*s,4.03,4.31,1.55,.84,.04,.069).position.y=.4
+wing(cessna,white,1.62*s,1.76*s,4.25,4.275,.99,.94,.003,.045).position.y=.434
+for(let i=0;i<6;i++)oval(jet,glass,s*.975,.2,-3.24+.88*i,.055,.24,.155)
+rod(jet,navy,V(s*.95,-.28,-4),V(s*.95,-.28,3.8),.09)
+wing(jet,white,0,7.7*s,0,2.5,3.9,.77,.59,.19).position.y=-.44
+fin(jet,navy,[[2.1,.13],[2.99,1.13],[3.2,1.13],[2.9,.12]],.065).position.x=s*7.68
+wing(jet,white,0,3.2*s,6.45,7.32,1.74,.79,.1,.084).position.y=3.5
+box(jet,white,s*1.13,.4,3.67,1,.21,1.43)
+let motor=group(jet,s*1.63,.55,3.54)
+loft(motor,[[-1.32,.47,.47,0],[-1.2,.59,.59,0],[.52,.59,.59,0],[1.36,.39,.39,0]],white)
+for(let z of [-1.32,1.36])cyl(motor,black,0,0,z,.4,.42,.17).rotation.x=PI/2
+mesh(motor,new T.TorusGeometry(.4,.04,9,32),0x88939d,0,0,1.44)
+for(let [g,w,y,z] of [[jet,7.7,.15,2.5],[cessna,5.51,1.12,-.06]])oval(g,new T.MeshBasicMaterial({color:s>0?0x44ff9c:0xff2311}),w*s,y,z,.06,.052,.1)}
+let strobe=oval(cessna,lamp,0,2.08,4.8,.06,.071,.071)
+let drops=new Float32Array(4200);for(let i=0;i<drops.length;i+=6){for(let j=0;j<3;j++)drops[i+j]=drops[i+3+j]=rand()*70-35;drops[i+4]+=.86;drops[i+5]-=.34}
+let rainGeo=new T.BufferGeometry;rainGeo.setAttribute('position',new T.BufferAttribute(drops,3));let rain=new T.LineSegments(rainGeo,new T.LineBasicMaterial({color:0xbad1e7,transparent:true,opacity:.38}));scene.add(rain)

@@ -1,0 +1,48 @@
+// Seamless stereo engine, slipstream and weather beds, synthesized at startup.
+function soundscape(ctx){
+const mixBus=ctx.createGain(),master=ctx.createGain(),filter=ctx.createBiquadFilter(),limit=ctx.createDynamicsCompressor()
+master.gain.value=0;filter.type='lowpass';filter.frequency.value=2400;filter.Q.value=.32
+limit.threshold.value=-19;limit.knee.value=10;limit.ratio.value=4;limit.attack.value=.012;limit.release.value=.33
+mixBus.connect(filter).connect(limit).connect(master).connect(ctx.destination)
+function layer(kind,cut,high){
+let src=ctx.createBufferSource(),volume=ctx.createGain(),lo=ctx.createBiquadFilter(),hi=ctx.createBiquadFilter()
+let buf=ctx.createBuffer(2,24000*8,24000)
+for(let channel=0;channel<2;channel++){
+let a=buf.getChannelData(channel)
+for(let i=0;i<a.length;i++){
+let t=i/24000,phase=t*PI/4,noise=Math.random()*2-1
+if(kind==='piston'){
+let p=phase*304+.65*sin(phase*3)+.24*sin(phase*11)+.048*sin(phase*39)+channel*.061
+let pulse=.6+.36*cos(2*p)+.04*cos(4*p)
+a[i]=.18*sin(p)+.26*sin(2*p)+.115*sin(4*p+.38)+.044*sin(6*p)+.029*sin(9*p)+noise*pulse*.95
+}else if(kind==='fan'){
+let p=phase*1056+.46*sin(phase*7)+.1*channel
+a[i]=noise*(.79+.1*sin(p))+.044*sin(p)+.029*sin(2.009469697*p)+.012*sin(4*p)
+}else a[i]=noise
+}
+if(kind==='rain')for(let j=0;j<1280;j++){
+let onset=floor(Math.random()*a.length),l=.22+Math.random()*.64
+for(let k=0;k<310;k++)a[(onset+k)%a.length]+=l*(Math.random()-.5)*exp(-k/61)}
+}
+src.buffer=buf;src.loop=true;volume.gain.value=0
+lo.type='lowpass';lo.frequency.value=cut;lo.Q.value=.43;hi.type='highpass';hi.frequency.value=high;hi.Q.value=.38
+src.connect(hi).connect(lo).connect(volume).connect(mixBus);src.start()
+return (v,rate=1,hz=cut)=>{smooth(volume.gain,v,.29);smooth(src.playbackRate,rate,.44);smooth(lo.frequency,hz,.36)}
+}
+function smooth(param,value,tau){param.setTargetAtTime(value,ctx.currentTime,tau)}
+let prop=layer('piston',690,36),fan=layer('fan',1570,63),windBed=layer('wind',520,85),rumble=layer('wind',180,30),rainBed=layer('rain',4150,740),surf=layer('surf',930,210)
+return function(){
+let s=ctx.currentTime,v=clamp(spd/145),power=throttle,inside=view===1,intensity=turb*.01,drift=sin(s*1.4)*.018+sin(s*.63)*.028
+let proximity=exp(-Math.max(0,plane.position.y)/86)
+let speaking=ctx.currentTime<voiceUntil
+smooth(master.gain,playing&&!muted?volume*.0085*(speaking?.19:1):0,speaking?.026:.32)
+smooth(filter.frequency,inside?1050:view===2?2050:3650,.3)
+prop(fast?0:.19+.105*power,.6+.53*power+.085*v+drift*.14,450+power*470)
+fan(fast?.26+.29*power:0,.6+.59*power+drift*.13,830+power*1350)
+windBed((.085+.22*v+.09*abs(bank)+wind*.003)*(1+drift*3),.9+v*.3,350+v*610)
+rumble(.09+.16*v+.26*intensity*(.6+.4*sin(s*3.4))+.12*stallAmount(),.78+drift)
+rainBed(weather===3?.13+drift*.34:0,1.05+.035*sin(s*.8))
+surf(proximity*(.14+.046*sin(s*1.2)),.84+drift)
+}
+}
+function stallAmount(){return clamp(1-spd/(fast?54:25))}
