@@ -130,7 +130,7 @@ fragmentShader:commonSource+cumulusSource+`uniform float samplesN;
 float body(vec3 q,float h,float rangeM){
  vec3 local=vec3(q.xz-drift(),q.y).xzy;
  float field=texture2D(vapor,(local.xz+vec2(54.,-29.)*h)*.000106).r;
- float cover=field+.275*cloud-.605;
+ float cover=field+.365*cloud-.689;
  if(cover<-.19)return 0.;
  vec2 lobes=puff(local*vec3(.00093,.00113,.00093)+vec3(.06*h,.0,.0));
  float top=.47+.47*lobes.r+.19*cover;
@@ -148,14 +148,14 @@ vec4 march(vec3 ray){
  float nearD=max(0.,min(a,b)),farD=min(6400.,max(a,b));
  if(farD<=nearD)return vec4(0.);
  float stride=(farD-nearD)/samplesN;
- float jitter=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+ float jitter=n(floor(gl_FragCoord.xy));
  float transmission=1.;vec3 rgb=vec3(0.);
  float forwardLight=max(0.,dot(d,sun));
  float phase=.32*pow(forwardLight,5.)+.84*pow(forwardLight,32.);
  vec3 warm=mix(vec3(1.,.985,.953),vec3(1.17,.77,.49),dusk);
  for(int i=0;i<56;i++){
   if(float(i)>=samplesN)break;
-  float dist=nearD+(float(i)+.28+.44*jitter)*stride;
+  float dist=nearD+(float(i)+.39+.22*jitter)*stride;
   vec3 q=cameraPosition+d*dist;
   float h=clamp((q.y-base)/deep,0.,1.);
   float rho=body(q,h,dist);
@@ -164,9 +164,9 @@ vec4 march(vec3 ray){
    float shadow=body(q+sun*39.,h+sun.y*39./deep,dist)*.95
               +body(q+sun*115.,h+sun.y*115./deep,dist)*1.5;
    float direct=exp(-shadow*1.13);
-   vec3 ambient=mix(vec3(.245,.31,.406),vec3(.668,.735,.82),smoothstep(.02,.93,h));
+   vec3 ambient=mix(vec3(.327,.396,.505),vec3(.737,.803,.89),smoothstep(.02,.93,h));
    vec3 color=ambient*(.83+.19*exp(-shadow))+
-      warm*(.52*direct+phase*(.26+direct)*(.99-.58*rho)+.12*(1.-rho));
+      warm*(.56*direct+phase*(.26+direct)*(.99-.58*rho)+.12*(1.-rho));
    color=mix(color*(.10+.94*day),horizon(),1.-exp(-dist*.000135));
    rgb+=color*optical*transmission;transmission*=1.-optical;
    if(transmission<.012)break;
@@ -192,7 +192,11 @@ float a=(base-cameraPosition.y)/y,b=a+(225.+cloud*160.)/y;
 float entry=max(0.,min(a,b)),exitD=min(6400.,max(a,b));
 if(len<=entry||exitD<=entry)return bg;
 float weight=smoothstep(0.,min(490.,exitD-entry),len-entry);
-vec4 vaporSample=texture2D(bankMap,gl_FragCoord.xy/screen);
+vec2 uvCloud=gl_FragCoord.xy/screen;
+vec2 stepCloud=vec2(.76)/screen;
+vec4 vaporSample=texture2D(bankMap,uvCloud)*.44;
+vaporSample+=.14*(texture2D(bankMap,uvCloud+stepCloud)+texture2D(bankMap,uvCloud-stepCloud)
+ +texture2D(bankMap,uvCloud+vec2(stepCloud.x,-stepCloud.y))+texture2D(bankMap,uvCloud+vec2(-stepCloud.x,stepCloud.y)));
 return bg*(1.-vaporSample.a*weight)+vaporSample.rgb*weight;}
 `
 const common=commonSource+veil
