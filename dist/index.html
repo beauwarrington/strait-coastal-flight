@@ -52,17 +52,30 @@ body.inside.active #fly{font-size:0;gap:0;width:43px;height:43px;padding:0;borde
 #loads{position:absolute;right:3%;top:calc(4% + 60px);font:bold 12px monospace;text-shadow:0 1px 3px black}
 @media(max-width:760px){#towerCall{top:31%;max-width:65vw;font-size:11px}#loads{font-size:10px}}
 body.crashReplay #results{display:none}
+#brief .reward{display:block;color:#ffce82;font:11px monospace;margin-top:6px}
+#brief>button{padding:11px 14px}
+#brief h1{font-size:clamp(52px,9vh,90px)}
+#brief .split{margin:18px 0 9px}
+#challenge{border-top:1px solid #ffffff46;padding-top:10px;margin-top:12px}
+#scoreRun{width:100%;justify-content:space-between;background:#12434add;border-color:#82d8cd85}
+#best{color:#a2f6e5;font:11px monospace}#scores{font:11px monospace;color:#deedf4;margin:8px 0;white-space:pre-wrap}
+#debrief{line-height:1.7;white-space:pre-line;font:14px/1.7 monospace}
+#results section{max-width:94vw}#smoke{display:none;position:absolute;left:3%;top:calc(4% + 151px);padding:10px}
+.biplane.active #smoke{display:block}
+#panel button:disabled{opacity:.44;cursor:default}
+@media(max-height:540px) and (min-width:650px){#brief>#challenge{grid-row:5;grid-column:1/3}#brief>button{padding:7px 12px}#brief .split{margin:5px 0}}
 </style><button id="com" title="Contact tower (T)">ATC</button><div id="towerCall"></div><div id="loads"></div><main id="dispatch">
 <div id="brief">
 <div class="eyebrow"><svg viewBox="0 0 50 40" style="width:34px;height:29px;fill:#ffbe59;stroke:none"><path d="M0 5h50L25 37l-5-7 15-18H6zm9 11h19l-5 6h-9z"/></svg> NORTH HAVEN　 /　 COASTAL FLIGHT</div>
 <h1>STRAIT</h1>
-<div class="eyebrow split">Free flight <span>03 AIRCRAFT</span></div>
-<div class="pick"><select id="hangar" aria-label="Aircraft"><option value="0">Cessna 172</option><option value="1">Charter Jet</option><option value="2">Concorde</option></select><button id="free">Fly now　↗</button></div>
+<div class="eyebrow split">Free flight <span id="owned">3 / 6 AIRCRAFT</span></div>
+<div class="pick"><select id="hangar" aria-label="Aircraft"><option value="0">Cessna 172</option><option value="1">Charter Jet</option><option value="2">Concorde</option><option id="plane1" value="3" disabled></option><option id="plane2" value="4" disabled></option><option id="plane3" value="5" disabled></option></select><button id="free">Fly now　↗</button></div>
 <div class="eyebrow split">Missions <span>SELECT TO LAUNCH</span></div>
-<button id="sortie1"><i>01</i><div>Coastal survey<small>Cessna 172 · Fly through all three gates</small></div><strong>›</strong></button>
-<button id="sortie2"><i>02</i><div>Dead stick<small>Cessna 172 · Engine failure · Glide to 36</small></div><strong>›</strong></button>
-<button id="sortie3"><i>03</i><div>Storm front<small>Charter jet · One engine out · Land on 36</small></div><strong>›</strong></button>
-</div></main>
+<button id="sortie1"><i>01</i><div>Coastal survey<small>Cessna 172 · Fly through all three gates</small><span class="reward" id="reward1"></span></div><strong>›</strong></button>
+<button id="sortie2"><i>02</i><div>Dead stick<small>Cessna 172 · Engine failure · Glide to 36</small><span class="reward" id="reward2"></span></div><strong>›</strong></button>
+<button id="sortie3"><i>03</i><div>Storm front<small>Charter jet · One engine out · Land on 36</small><span class="reward" id="reward3"></span></div><strong>›</strong></button>
+<div id="challenge"><button id="scoreRun"><span>Landing Challenge</span><span id="best"></span></button><div id="scores"></div></div></div></main>
+<button id="smoke">Smoke off</button>
 <button id="homeBtn" title="Home" aria-label="Home"><svg viewBox="0 0 24 24"><path d="M3 11L12 3L21 11V21H15V14H9V21H3Z"/></svg></button>
 <div id="task"></div><div id="mach"></div>
 <div id="results"><section><small>NORTH HAVEN　/　FLIGHT LOG</small><h2 id="verdict"></h2><p id="debrief"></p><div class="row"><button id="retry">Fly again</button><button id="returnBase">Home</button></div></section></div>
@@ -77,4 +90,4 @@ body.crashReplay #results{display:none}
 <section><button id="yawL" aria-label="Left rudder">‹</button><span><small>Rudder</small><i id="ball"></i></span><button id="yawR" aria-label="Right rudder">›</button></section>
 <section><button id="noseDown" aria-label="Trim down">−</button><span><small>Trim</small><output id="trimVal"></output></span><button id="noseUp" aria-label="Trim up">+</button></section>
 </div><div id="stick"><div></div></div><input id="power" type="range" min="0" max="100"><article id="panel"></article>
-<script src="three.min.js"></script><script src="world.js?v=5.1"></script><script src="atmosphere.js"></script><script src="audio.js?v=4"></script><script src="callouts.js"></script><script src="runway.js?v=4"></script><script src="impact.js?v=4"></script><script src="cockpit.js"></script><script src="ops.js?v=4"></script><script src="coast.js?v=5"></script><script src="flight.js?v=4"></script>
+<script src="three.min.js"></script><script src="world.js?v=6"></script><script src="atmosphere.js"></script><script src="audio.js?v=4"></script><script src="callouts.js"></script><script src="runway.js?v=6"></script><script src="impact.js?v=4"></script><script src="cockpit.js"></script><script src="ops.js?v=6"></script><script src="coast.js?v=5"></script><script src="islands.js?v=6"></script><script src="flight.js?v=6"></script>

@@ -20,6 +20,8 @@ const {sin,cos,abs,exp,sqrt,PI,floor,hypot}=Math,clamp=(v,a=0,b=1)=>Math.min(b,M
 let data=Uint8Array.from({length:65536},()=>rand()*256),tex=new T.DataTexture(data,256,256,T.RedFormat);tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.magFilter=tex.minFilter=T.LinearFilter;tex.needsUpdate=true
 function noise(x,z){let i=floor(x),j=floor(z),u=x-i,v=z-j;u*=u*(3-2*u);v*=v*(3-2*v);let a=(j&255)*256,b=((j+1)&255)*256,c=i&255,d=(i+1)&255;return mix(mix(data[a+c],data[a+d],u),mix(data[b+c],data[b+d],u),v)/255}
 const islands=[[247,200,142,162,64],[-350,-650,137,240,75],[1180,-680,440,640,250],[820,810,150,230,98],[1840,200,190,136,90],[2400,1320,550,754,310],[-980,2080,830,500,520],[220,2670,290,540,195],[2130,-2270,580,430,330],[3450,-380,590,790,490]]
+const hamlets=[[-520,515,-1],[-306,-648,-1],[747,824,1],[886,-282,1],[-895,-1190,-1]]
+function settled(x,z){return hamlets.some(([a,b])=>abs(a-x)<83&&abs(b-z)<101)}
 function height(x,z){if(Math.max(abs(x),abs(z))>5800)return -160;
 let n=noise(x/640,z/640),f=noise(x/214,z/214)*.52+noise(x/81,z/81)*.26+noise(x/32,z/32)*.14+noise(x/14,z/14)*.08
 let dist=Math.max(-x-760+sin(z*.003)*235-z*.08,-z-2050+420*cos(x*.003)-x*.37, z-3650-355*sin(x*.003))
@@ -40,6 +42,12 @@ if(abs(x)<310&&abs(z+1050)<950){let edge=Math.max((abs(x)-69)/145,(abs(z+1050)-7
 h=mix(h,6,clamp(Math.min((x+184)/32,(-x+40)/28,(395-abs(z+1050))/68)))
 let harborMask=clamp(Math.min((x-550)/45,(906-x)/55,(195-abs(z+665))/55))
 h=mix(h,mix(-19,2.8,clamp((x-759)/20)),harborMask)
+for(let i=0;i<hamlets.length;i++){
+ let v=hamlets[i],u=(x-v[0])*v[2],along=abs(z-v[1])
+ if(abs(u)>106||along>134)continue
+ let beach=Math.min(4.1,4.1+.116*(u+24))-.018*Math.max(0,-u-49)**2
+ h=mix(h,beach,clamp(Math.min((106-abs(u))/35,(134-along)/38)))
+}
 return Math.max(-160,h)*clamp((5750-Math.max(abs(x),abs(z)))/700)-70*clamp((5300-Math.max(0,10600-Math.max(abs(x),abs(z))))/400)}
 // Seamless fractal noise for the small turbulent edges of cloud banks.
 let vaporData=new Uint8Array(512*512)
@@ -52,9 +60,9 @@ v+=mix(mix(data[a+256*b],data[c+256*b],u),mix(data[a+256*d],data[c+256*d],u),w)*
 vaporData[i+j*512]=v}
 let vapor=new T.DataTexture(vaporData,512,512,T.RedFormat)
 vapor.magFilter=vapor.minFilter=T.LinearFilter;vapor.wrapS=vapor.wrapT=T.RepeatWrapping;vapor.needsUpdate=true
-const U={storm:{value:0},flashSky:{value:0},boltDir:{value:V()},strike:{value:new T.Vector3(0,0,-1)},base:{value:355},windSpeed:{value:6},vapor:{value:vapor},coast:{value:null},tower:{value:V()},sweep:{value:V()},tm:{value:0},sun:{value:V()},day:{value:1},dusk:{value:0},cloud:{value:.27},fog:{value:.00024},tex:{value:tex}}
+const U={airDrift:{value:new T.Vector2()},storm:{value:0},flashSky:{value:0},boltDir:{value:V()},strike:{value:new T.Vector3(0,0,-1)},base:{value:355},windSpeed:{value:6},vapor:{value:vapor},coast:{value:null},tower:{value:V()},sweep:{value:V()},tm:{value:0},sun:{value:V()},day:{value:1},dusk:{value:0},cloud:{value:.27},fog:{value:.00024},tex:{value:tex}}
 const commonSource=`
-uniform float tm,day,dusk,cloud,fog,storm,flashSky;uniform vec3 boltDir;
+uniform vec2 airDrift;uniform float tm,day,dusk,cloud,fog,storm,flashSky;uniform vec3 boltDir;
 uniform vec3 sun;
 uniform sampler2D tex,coast,vapor;
 uniform float base,windSpeed;
@@ -78,7 +86,7 @@ float fb(vec2 q){return n(q)*.48+n(q*2.07)*.26+n(q*4.13)*.15+n(q*8.4)*.075+n(q*1
 vec3 horizon(){return mix(vec3(.108,.17,.274),mix(vec3(.70,.84,.96),vec3(1.,.63,.37),dusk),day);}
 vec3 lightColor(){return mix(vec3(1.),vec3(1.15,.82,.59),dusk);}
 vec3 haze(vec3 c,vec3 ray){float f=1.-exp(-length(ray)*fog);float g=max(0.,dot(normalize(ray),sun));return mix(c,horizon()+vec3(.32,.19,.08)*pow(g,8.)*day,f);}
-vec2 drift(){return vec2(2.2+windSpeed*.51,1.4)*tm;}
+vec2 drift(){return airDrift;}
 float weatherMap(vec2 q){return texture2D(vapor,(q-drift())*.000106).r;}
 float cloudShadow(vec3 x){
 float altitude=base+110.-x.y;
@@ -128,7 +136,7 @@ void main(){gl_Position=vec4(position.xy,0.,1.);
 p=mat3(basis)*(unproject*vec4(position.xy,1.,1.)).xyz;}`,
 fragmentShader:commonSource+cumulusSource+`uniform float samplesN;
 float body(vec3 q,float h,float rangeM){
- vec3 local=vec3(q.xz-drift(),q.y).xzy;
+ vec3 local=vec3(q.xz-drift()-vec2(29.,-17.)*h,q.y).xzy;
  float field=texture2D(vapor,(local.xz+vec2(54.,-29.)*h)*.000106).r;
  float cover=field+.365*cloud-.689;
  if(cover<-.19)return 0.;
@@ -219,7 +227,7 @@ c+=day*vec3(1.,.74,.45)*(.33*pow(g,7.)+.65*pow(g,130.)+2.*pow(g,1600.)+smoothste
 if(d.y>.003){
 // Sparse ice wisps sit above the cumulus layer.
 vec2 q=mat2(.85,.53,-.53,.85)*d.xz/(v+.085);
-vec2 streak=q*vec2(.032,.135)+tm*vec2(.00032,.00012);
+vec2 streak=q*vec2(.032,.135)-airDrift*vec2(.000048,.000031);
 float b=smoothstep(.52,.81,texture2D(vapor,streak+texture2D(vapor,q*.035).rg*.029).r)*smoothstep(.06,.38,v);
 c=mix(c,lightColor()*(day*.91+.06),b*.24);
 float moon=max(dot(d,normalize(vec3(-.42,.24,-1.))),0.);
@@ -361,7 +369,7 @@ terrain(11600,724,0,0);terrain(495,145,247,200)
  let o=new T.Object3D(),count=0
  for(let i=0;i<110000&&count<6200;i++){
  let x=rand()*6800-3100,z=rand()*6700-3400
- if(abs(x)<180&&abs(z+1050)<850||abs(x-766)<120&&abs(z+665)<165)continue
+ if(settled(x,z)||abs(x)<180&&abs(z+1050)<850||abs(x-766)<120&&abs(z+665)<165)continue
  let y=surfaceY(groundMeshes[0],x,z)
  if(y<-.6||y>12||noise(x/52,z/52)<.45)continue
  let r=.48+rand()**2*4.1;o.position.set(x,y-.29*r,z);o.scale.set(r,r*(.46+.6*rand()),r*(.72+rand()));o.rotation.set(rand(),rand()*6,rand());o.updateMatrix()
@@ -382,7 +390,7 @@ for(let i=0;i<430000;i++){
 let x=rand()*9300-4800,z=rand()*9120-4690
 if(i<169000){x=rand()*5000-2450;z=rand()*5400-3000}
 if(i<1550){x=247+rand()*320-160;z=200+rand()*330-165}
-if(abs(x)<175&&abs(z+1050)<950||abs(x-777)<100&&abs(z+665)<165||hypot(x-247,z-200)<33)continue
+if(settled(x,z)||abs(x)<175&&abs(z+1050)<950||abs(x-777)<100&&abs(z+665)<165||hypot(x-247,z-200)<33)continue
 let g=groundMeshes[0],local=groundMeshes[1]
 let y=Math.max(surfaceY(g,x,z),surfaceY(local,x,z))
 if(y<6||y>595||noise(x/170,z/170)+noise(x/42,z/42)*.35<.43+(y/730)**3)continue

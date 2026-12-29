@@ -114,11 +114,14 @@ if(fast&&!gear.visible&&ra<380){clack();tone(145,74,.77,.086,.1,'triangle');tone
 gear.visible=ra<380
 if((x< -98&&x> -142&&abs(z+1050)<165&&y<deck+(hypot(x+109,z+1003)<9?39:14))||(abs(x-810)<20&&abs(z+665)<108&&y<13)){explode();return true}
 if(strip&&y<=deck+base+.025&&safe){
+landingData={sink:abs(vertical),x,z,angle:Math.acos(clamp(cos(heading),-1,1))*180/PI,knots:spd*1.944}
 runwayDir=track;runwayEnd=track>0?36:18;touchTime=t
 rollHeading=Math.atan2(sin(heading)*track,cos(heading)*track)
 rollPitch=pitch;rollBank=bank
 landed=true;practice=false;plane.position.y=deck+base;vertical=throttle=0;power.value=0;radioFeet=0
 cueText('TOUCHDOWN  ·  RWY '+runwayEnd,2200);tone(110,37,.5,.22);tone(830,290,.17,.045,.03);return true}
+if(chosenPlane===3&&!strip&&y<=1.77&&height(x,z)<-1&&spd>=23&&spd<=42.2&&vertical>=-3.2&&abs(bank)<.17&&pitch>=-.08&&pitch<.24){
+ splashdown=landed=true;vertical=throttle=0;power.value=0;plane.position.y=1.59;cueText('WATER LANDING',2300);tone(94,35,.56,.115);return true}
 if(y<=ground+base||hypot(x-247,z-200)<10&&y<beacon.position.y+62){explode();return true}
 let future=0
 for(let s of [1,2,3]){let fx=x+(sin(heading)*spd+wind*.514)*s,fz=z-cos(heading)*spd*s

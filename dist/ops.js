@@ -9,7 +9,10 @@ const gates=routes.map(([x,y,z])=>{
  g.visible=false;return g
 })
 function selectAircraft(i){
- sonic=i===2;document.body.classList.toggle('delta',sonic);fast=i!==0;sst.visible=sonic;jet.visible=i===1;cessna.visible=!fast
+ if(!available(i))i=0
+ chosenPlane=i;sonic=i===2||i===5;floats.visible=i===3;stunt.visible=i===4;fighter.visible=i===5
+ document.body.classList.toggle('biplane',i===4)
+ document.body.classList.toggle('delta',sonic);fast=i===1||sonic;sst.visible=i===2;jet.visible=i===1;cessna.visible=i===0
 }
 function dispatch(n){
  crossedMach=false;mission=n;checkpoint=0;failedEngine=finished=false
@@ -22,13 +25,17 @@ function dispatch(n){
  weather=n===3?4:0;wind=n===3?32:n?0:6;turb=n===3?74:5;visibility=n===3?52:85;cloudBase=n===3?780:1150
  reset();bank=0;environment();resetStorm()
  if(sonic){plane.position.set(0,2700,700);heading=PI/2;spd=275;throttle=thrust=1}
+ if(n===4){plane.position.set(-8,57,615);spd=38;pitch=-.006;gamma=-.05;throttle=thrust=.31;flapStep=1;flaps=10;turb=0}
  if(n===2){plane.position.set(-46,84,530);spd=45;throttle=thrust=.4}
  if(n===3){plane.position.set(0,70,860);spd=73;heading=-.23;flapStep=2;flaps=20;throttle=thrust=.53;pitch=.002}
  power.value=throttle*100;hud();objective()
  readyAudio();pause(false);ding()
  if(n===2)message('Align with runway 36 · Glide without power')
  if(n===3)message('Hold the centerline · Gusting crosswind')
- if(sonic)message('Concorde · Full reheat · Hold level to accelerate')
+ if(n===4)message('Manual landing · Aim for 70 kt and flare gently')
+ if(sonic)message(names[chosenPlane]+' · Full reheat · Hold level to accelerate')
+ if(chosenPlane===4)message('Smoke · X or tap Smoke   /   Hold bank to roll')
+ if(chosenPlane===3)message('Alight on open water · 45–82 kt, level wings')
 }
 function homeScreen(){
  pause(true);mission=0;atHome=true;finished=failedEngine=false
@@ -45,8 +52,10 @@ function objective(){
  (failedEngine?(mission===2?'ENGINE OUT':'LEFT ENGINE OUT'):'RWY 36')+'   ·   '+Math.max(0,Math.round(p.z+330))+' m   ·   '+Math.round(abs(p.x))+' m '+(p.x>0?'RIGHT':'LEFT')
 }
 function finishMission(win,reason){
+ if(win&&mission>=1&&mission<=3)reason+=award(mission)
+
  finished=true;pause(true);if(crash)document.body.classList.add('crashReplay');gates.forEach(g=>g.visible=false)
- $('verdict').textContent=win?'Mission complete':'Mission failed'
+ $('verdict').textContent=mission===4?(win?'Landing score':'Attempt ended'):win?'Mission complete':'Mission failed'
  $('debrief').textContent=reason;document.body.classList.add('complete')
  if(win)ding()
 }
@@ -54,6 +63,11 @@ function missionStep(){
  if(!mission||finished)return
  let p=plane.position
  if(crash){finishMission(false,waterHit?'Water impact':'Aircraft impact');return}
+ if(mission===4){
+ if(landed){if(runwayEnd===36)landingScore();else finishMission(false,'Use runway 36 for a scored landing')}
+ else if(p.z< -1780||t>110)finishMission(false,'Approach missed · Return to runway 36')
+ return
+ }
  if(mission===1){
  let gate=gates[checkpoint]
  if(p.z<=gate.position.z){
@@ -134,6 +148,9 @@ function atmosphereStep(){
  if(t>=thunderAt){rumbling=1;thunderAt=Infinity}
 }
 function setupDispatch(){
+ pilotUI();$('scoreRun').onclick=()=>dispatch(4)
+ $('smoke').onclick=()=>showSmoke(!smoking)
+
  $('hangar').onchange=()=>{selectAircraft(+$('hangar').value);spd=sonic?275:fast?119:54}
 
  $('homeBtn').onclick=homeScreen;$('returnBase').onclick=homeScreen
