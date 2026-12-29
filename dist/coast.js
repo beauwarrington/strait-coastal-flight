@@ -181,7 +181,7 @@ function silenceTower(){
 }
 function towerCall(text){
  if(!playing||crash||finished)return
- towerLast=t;$('towerCall').textContent='118.700  /  TOWER   ·   '+text
+ towerLast=t;$('towerCall').textContent=(mission===5?'127.800  /  MARSHAL   ·   ':'118.700  /  TOWER   ·   ')+text
  if(!activeAudio()||audio.currentTime<voiceUntil)return
  tone(1080,820,.08,.025)
  if(window.speechSynthesis&&window.SpeechSynthesisUtterance){
@@ -189,6 +189,7 @@ function towerCall(text){
  window.speechSynthesis.cancel();window.speechSynthesis.speak(voice)}
 }
 function requestTower(){
+ if(mission===5){towerCall(finalLeg?'Kestrel one, deck clear. Check gear and hook.':'Kestrel one, fly the gates at five hundred forty feet.');return}
  let p=plane.position,range=hypot(p.x,p.z+1050),aligned=abs(sin(heading))<.36&&abs(p.x)<210
  let runway=cos(heading)>0?'three six':'one eight'
  if(range>5000)towerCall('Leaving North Haven airspace. Frequency change approved.')
@@ -202,7 +203,7 @@ function coastalActivity(){
  traffic.position.set(1030*cos(a+.66),305+26*sin(a),-760+1220*sin(a+.66))
  traffic.rotation.set(0,Math.atan2(1030*sin(a+.66),-1220*cos(a+.66)),.21,'YXZ')
  cruiseShips()
- if(!playing)return
+ if(!playing||mission===5)return
  if(t<towerLast){arrivalSent=trafficSent=false;towerLast=-100}
  if(t-towerLast>6)$('towerCall').textContent=''
  if(t-towerLast<9||radioFeet<125)return

@@ -22,6 +22,7 @@ function noise(x,z){let i=floor(x),j=floor(z),u=x-i,v=z-j;u*=u*(3-2*u);v*=v*(3-2
 const islands=[[247,200,142,162,64],[-350,-650,137,240,75],[1180,-680,440,640,250],[820,810,150,230,98],[1840,200,190,136,90],[2400,1320,550,754,310],[-980,2080,830,500,520],[220,2670,290,540,195],[2130,-2270,580,430,330],[3450,-380,590,790,490]]
 const hamlets=[[-520,515,-1],[-306,-648,-1],[747,824,1],[886,-282,1],[-895,-1190,-1]]
 function settled(x,z){return hamlets.some(([a,b])=>abs(a-x)<83&&abs(b-z)<101)}
+function ridgeLine(z){return -3200+190*sin((z+1600)*PI/1200)}
 function height(x,z){if(Math.max(abs(x),abs(z))>5800)return -160;
 let n=noise(x/640,z/640),f=noise(x/214,z/214)*.52+noise(x/81,z/81)*.26+noise(x/32,z/32)*.14+noise(x/14,z/14)*.08
 let dist=Math.max(-x-760+sin(z*.003)*235-z*.08,-z-2050+420*cos(x*.003)-x*.37, z-3650-355*sin(x*.003))
@@ -47,6 +48,12 @@ for(let i=0;i<hamlets.length;i++){
  if(abs(u)>106||along>134)continue
  let beach=Math.min(4.1,4.1+.116*(u+24))-.018*Math.max(0,-u-49)**2
  h=mix(h,beach,clamp(Math.min((106-abs(u))/35,(134-along)/38)))
+}
+if(x< -1820){
+ let dx=abs(x-ridgeLine(z)),width=clamp((dx-118)/420)
+ let ravine=24+f*37+width**1.45*(300+245*n+f*184)
+ h=mix(h,ravine,clamp((1150-abs(x+3200))/380)*clamp((z+2010)/550))
+ h=mix(h,-140,clamp((-z-1510)/630)*clamp((-x-1820)/590))
 }
 return Math.max(-160,h)*clamp((5750-Math.max(abs(x),abs(z)))/700)-70*clamp((5300-Math.max(0,10600-Math.max(abs(x),abs(z))))/400)}
 // Seamless fractal noise for the small turbulent edges of cloud banks.

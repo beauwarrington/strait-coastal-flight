@@ -4,7 +4,7 @@ const mixBus=ctx.createGain(),master=ctx.createGain(),filter=ctx.createBiquadFil
 master.gain.value=0;filter.type='lowpass';filter.frequency.value=2400;filter.Q.value=.32
 limit.threshold.value=-19;limit.knee.value=10;limit.ratio.value=4;limit.attack.value=.012;limit.release.value=.33
 mixBus.connect(filter).connect(limit).connect(master).connect(ctx.destination)
-function layer(kind,cut,high){
+function layer(kind,cut,high,response=.29){
 let src=ctx.createBufferSource(),volume=ctx.createGain(),lo=ctx.createBiquadFilter(),hi=ctx.createBiquadFilter()
 let buf=ctx.createBuffer(2,24000*8,24000)
 for(let channel=0;channel<2;channel++){
@@ -27,17 +27,33 @@ for(let k=0;k<310;k++)a[(onset+k)%a.length]+=l*(Math.random()-.5)*exp(-k/61)}
 src.buffer=buf;src.loop=true;volume.gain.value=0
 lo.type='lowpass';lo.frequency.value=cut;lo.Q.value=.43;hi.type='highpass';hi.frequency.value=high;hi.Q.value=.38
 src.connect(hi).connect(lo).connect(volume).connect(mixBus);src.start()
-return (v,rate=1,hz=cut)=>{smooth(volume.gain,v,.29);smooth(src.playbackRate,rate,.44);smooth(lo.frequency,hz,.36)}
+return (v,rate=1,hz=cut)=>{smooth(volume.gain,v,response);smooth(src.playbackRate,rate,response*1.5);smooth(lo.frequency,hz,response*1.25)}
 }
 function smooth(param,value,tau){param.setTargetAtTime(value,ctx.currentTime,tau)}
 let prop=layer('piston',690,36),fan=layer('fan',1570,63),windBed=layer('wind',520,85),rumble=layer('wind',180,30),rainBed=layer('rain',4150,740),surf=layer('surf',930,210)
 let thunder=layer('wind',195,24),buffet=layer('wind',320,51),reheat=layer('fan',970,42),servo=layer('fan',860,420)
+// Close-miked oxygen mask, pressure valve, tire rumble and winding arrestor.
+let mask=layer('wind',1670,510,.042),chest=layer('wind',510,95,.063)
+let cable=layer('fan',1850,145,.021),tires=layer('wind',430,35,.032)
+let breathPhase=0,strain=0,lastAudio=ctx.currentTime
 return function(){
 let s=ctx.currentTime,v=clamp(spd/145),power=thrust,inside=view===1,intensity=turb*.01,drift=sin(s*1.4)*.018+sin(s*.63)*.028
+let dt=clamp(s-lastAudio,0,.15);lastAudio=s
+let stress=chosenPlane===5&&playing?clamp((loadG-1.62)/1.65):0
+strain=mix(strain,stress,1-exp(-dt*(stress>strain?5:.66)))
+if(t<.03||chosenPlane!==5)strain=0
+breathPhase=strain<.025?0:(breathPhase+dt*(.29+.36*strain+drift))%1
+let inhale=sin(PI*clamp(breathPhase/.31))**2,exhale=sin(PI*clamp((breathPhase-.38)/.61))**2
+let pressure=strain*(inside?1:.14)*(.94+.06*sin(38*s))
+mask(pressure*(1.18*inhale+.46*exhale),.86+.32*inhale,1270+1250*inhale)
+chest(pressure*(.36*inhale+1.14*exhale),.79+.22*exhale,430+290*exhale)
+let roll=mission===5&&contactAge>=0?clamp(spd/74):0
+cable(caught?(.6+.38*exp(-trapAge*4))*roll:0,.67+2.65*roll,550+1560*roll)
+tires(roll*(.46+.1*sin(s*47)+.9*exp(-contactAge*9)),.62+roll,240+385*roll)
 let proximity=exp(-Math.max(0,plane.position.y)/86)
 let speaking=ctx.currentTime<voiceUntil
 smooth(master.gain,playing&&!muted?volume*.0085*(speaking?.19:1):0,speaking?.026:.32)
-smooth(filter.frequency,inside?1050:view===2?2050:3650,.3)
+smooth(filter.frequency,inside?(chosenPlane===5?1710:1050):view===2?2050:3650,.3)
 prop(fast?0:failedEngine?.013:.19+.105*power,.6+.53*power+.085*v+drift*.14,450+power*470)
 fan(fast?(failedEngine?.16:.26)+.29*power:0,.6+.59*power+drift*.13,830+power*1350)
 windBed((.085+.22*v+.09*abs(bank)+abs(windNow)*.003)*(1+drift*3),.9+v*.3,350+v*610)

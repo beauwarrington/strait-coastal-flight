@@ -75,13 +75,21 @@ ctx.translate(x+w/2,y+h*.62)
 ctx.save();ctx.rotate(-heading)
 let k=w/5300;ctx.scale(k,k);ctx.translate(-plane.position.x,-plane.position.z)
 ctx.drawImage(navTile,-5760,-5760,11520,11520)
-line(0,-1770,0,-330,'#fff',50);line(0,-330,0,1500,'#eb6df6',16)
+if(mission===5){
+ let last=plane.position
+ for(let g of [...canyonGates.slice(checkpoint),carrier]){
+ let a=g.position
+ line(last.x,last.z,a.x,a.z,'#ffda77',37);disc(a.x,a.z,108,'#78ffe0');disc(a.x,a.z,64,'#123743');last=a
+ }
+ line(seaX,seaZ-150,seaX,seaZ+150,'#fff',78)
+}else line(0,-1770,0,-330,'#fff',50);line(0,-330,0,1500,'#eb6df6',16)
 ctx.restore()
 for(let radius of [h*.29,h*.5]){ctx.beginPath();ctx.arc(0,0,radius,0,2*PI);ctx.strokeStyle='#a7dae675';ctx.stroke()}
 line(0,-13,0,10,'white',3);line(-10,0,10,0,'white',2);line(-4,8,4,8,'white',2)
 ctx.restore()
-rect(x,y,w,19,'#0f1821');ink('NAV  •  RWY 36',x+9,y+10,10,'#75ebcb','left')
-ink((hypot(plane.position.x,plane.position.z+330)/1852).toFixed(2)+' NM',x+w-9,y+10,10,'#e7abea','right')
+rect(x,y,w,19,'#0f1821');ink(mission===5?(finalLeg?'CV 74':'PASS '+(checkpoint+1)):'NAV  •  RWY 36',x+9,y+10,10,'#75ebcb','left')
+let dst=mission===5?(finalLeg?carrier:canyonGates[checkpoint]).position:V(0,0,-330)
+ink((hypot(plane.position.x-dst.x,plane.position.z-dst.z)/1852).toFixed(2)+' NM',x+w-9,y+10,10,'#e7abea','right')
 }
 // Cockpit dimensions in millimetres, local origin at eye height between seats.
 const cabin=group(scene),trainer=group(cabin),executive=group(cabin)
@@ -391,7 +399,9 @@ let portrait=cam.aspect<1,baseFov=portrait?69:53
 let desired=inside?(portrait?72:cam.aspect>1.96?58:62):baseFov
 if(inside&&zoomSeat)desired-=14
 if(cam.fov!==desired){cam.fov=desired;cam.updateProjectionMatrix()}
+navalPit.visible=inside&&chosenPlane===5
 if(!inside)return
+if(chosenPlane===5){fighterCamera(now);return}
 trainer.visible=!fast;executive.visible=fast
 cabin.position.copy(plane.position);cabin.quaternion.copy(plane.quaternion)
 let hum=playing?sin(t*52)*.0011*throttle:0

@@ -64,6 +64,14 @@ body.crashReplay #results{display:none}
 .biplane.active #smoke{display:block}
 #panel button:disabled{opacity:.44;cursor:default}
 @media(max-height:540px) and (min-width:650px){#brief>#challenge{grid-row:5;grid-column:1/3}#brief>button{padding:7px 12px}#brief .split{margin:5px 0}}
+#carrierControls,.naval #mach,.naval #com{display:none}
+.naval.active #carrierControls{display:flex;position:absolute;left:3%;top:calc(4% + 104px);gap:6px}
+#carrierControls button{font:12px monospace;padding:11px;background:#071e2fd9;border:1px solid #ffffff48}
+#carrierControls button.selected{color:#92ffc7;border-color:#92ffc796}
+.naval #towerCall{top:23%}.naval #debrief{white-space:pre-line;line-height:1.5}
+@media(max-height:540px) and (min-width:650px){#sortie5{grid-row:5}#brief>#challenge{grid-row:6}}
+@media(max-height:540px){.naval.active #carrierControls{top:19%}.naval #towerCall{top:30%}#carrierControls button{padding:8px;font-size:10px}}
+@media(max-width:650px){.naval.active #carrierControls{top:calc(12% + 100px)}.naval #towerCall{top:32%}}
 </style><button id="com" title="Contact tower (T)">ATC</button><div id="towerCall"></div><div id="loads"></div><main id="dispatch">
 <div id="brief">
 <div class="eyebrow"><svg viewBox="0 0 50 40" style="width:34px;height:29px;fill:#ffbe59;stroke:none"><path d="M0 5h50L25 37l-5-7 15-18H6zm9 11h19l-5 6h-9z"/></svg> NORTH HAVEN　 /　 COASTAL FLIGHT</div>
@@ -74,8 +82,9 @@ body.crashReplay #results{display:none}
 <button id="sortie1"><i>01</i><div>Coastal survey<small>Cessna 172 · Fly through all three gates</small><span class="reward" id="reward1"></span></div><strong>›</strong></button>
 <button id="sortie2"><i>02</i><div>Dead stick<small>Cessna 172 · Engine failure · Glide to 36</small><span class="reward" id="reward2"></span></div><strong>›</strong></button>
 <button id="sortie3"><i>03</i><div>Storm front<small>Charter jet · One engine out · Land on 36</small><span class="reward" id="reward3"></span></div><strong>›</strong></button>
+<button id="sortie5"><i>04</i><div>Kestrel Run<small>Fighter · Five valley gates to carrier 74</small><span class="reward">Loaner jet · H to lower the hook</span></div><strong>›</strong></button>
 <div id="challenge"><button id="scoreRun"><span>Landing Challenge</span><span id="best"></span></button><div id="scores"></div></div></div></main>
-<button id="smoke">Smoke off</button>
+<div id="carrierControls"><button id="hookBtn">Hook ↑</button><button id="assist">Glide assist on</button></div><button id="smoke">Smoke off</button>
 <button id="homeBtn" title="Home" aria-label="Home"><svg viewBox="0 0 24 24"><path d="M3 11L12 3L21 11V21H15V14H9V21H3Z"/></svg></button>
 <div id="task"></div><div id="mach"></div>
 <div id="results"><section><small>NORTH HAVEN　/　FLIGHT LOG</small><h2 id="verdict"></h2><p id="debrief"></p><div class="row"><button id="retry">Fly again</button><button id="returnBase">Home</button></div></section></div>
@@ -90,4 +99,4 @@ body.crashReplay #results{display:none}
 <section><button id="yawL" aria-label="Left rudder">‹</button><span><small>Rudder</small><i id="ball"></i></span><button id="yawR" aria-label="Right rudder">›</button></section>
 <section><button id="noseDown" aria-label="Trim down">−</button><span><small>Trim</small><output id="trimVal"></output></span><button id="noseUp" aria-label="Trim up">+</button></section>
 </div><div id="stick"><div></div></div><input id="power" type="range" min="0" max="100"><article id="panel"></article>
-<script src="three.min.js"></script><script src="world.js?v=6"></script><script src="atmosphere.js"></script><script src="audio.js?v=4"></script><script src="callouts.js"></script><script src="runway.js?v=6"></script><script src="impact.js?v=4"></script><script src="cockpit.js"></script><script src="ops.js?v=6"></script><script src="coast.js?v=5"></script><script src="islands.js?v=6"></script><script src="flight.js?v=6"></script>
+<script src="three.min.js"></script><script src="world.js?v=7"></script><script src="atmosphere.js"></script><script src="audio.js?v=7"></script><script src="callouts.js"></script><script src="runway.js?v=6"></script><script src="impact.js?v=4"></script><script src="cockpit.js?v=7"></script><script src="ops.js?v=7"></script><script src="coast.js?v=7"></script><script src="islands.js?v=6"></script><script src="carrier.js?v=7"></script><script src="flight.js?v=7"></script>
