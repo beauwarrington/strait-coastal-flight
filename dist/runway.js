@@ -69,7 +69,7 @@ const decoded={}
 function quietVoice(){
 if(currentVoice){currentVoice.stop();currentVoice=null}
 voiceUntil=0;alertPriority=0}
-function announce(word,priority=1){
+function announce(word,priority=1){silenceTower();
 if(!activeAudio())return
 if(currentVoice&&priority<alertPriority&&audio.currentTime<voiceUntil)return
 quietVoice()
@@ -100,17 +100,19 @@ let {x,y,z}=plane.position,base=fast?1.92:1.68
 let strip=abs(x)<=26&&abs(z+1050)<=720
 let ground=strip?deck:Math.max(0,height(x,z))
 let track=cos(heading)>=0?1:-1
-let slopeOK=vertical>=-(fast?5.4:4.9)&&pitch>=-.165&&pitch<.255
+let lateral=abs(spd*sin(heading-slip)+windNow*.514)
+let slopeOK=lateral<(fast?10:7.5)&&vertical>=-(fast?5.4:4.9)&&pitch>=-.165&&pitch<.255
 let level=abs(bank)<(fast?.22:.265)
 let aligned=abs(sin(heading))<.32
 let runwayZone=abs(x)<58&&abs(z+1050)<1830&&aligned
 let approach=runwayZone&&(strip||(z+1050)*track>0)
 let ra=Math.max(0,(y-base-(approach?Math.max(deck,ground):ground))*3.28084)
 radioFeet=ra
-let speedOK=spd<=(fast?88:51)
+let speedOK=spd>=(fast?45:19)&&spd<=(fast?88:51)
 let safe=approach&&slopeOK&&level&&speedOK
 if(fast&&!gear.visible&&ra<380){clack();tone(145,74,.77,.086,.1,'triangle');tone(185,90,.12,.1,.75)}
 gear.visible=ra<380
+if((x< -98&&x> -142&&abs(z+1050)<165&&y<deck+(hypot(x+109,z+1003)<9?39:14))||(abs(x-810)<20&&abs(z+665)<108&&y<13)){explode();return true}
 if(strip&&y<=deck+base+.025&&safe){
 runwayDir=track;runwayEnd=track>0?36:18;touchTime=t
 rollHeading=Math.atan2(sin(heading)*track,cos(heading)*track)
@@ -163,28 +165,17 @@ let buf=audio.createBuffer(1,audio.sampleRate*3,audio.sampleRate),samples=buf.ge
 for(let i=0;i<samples.length;i++){
 let s=i/audio.sampleRate;samples[i]=(Math.random()*2-1)*(exp(-s*2.6)+.13*exp(-s*1.1)*(1+sin(s*41)))}
 let src=audio.createBufferSource(),filter=audio.createBiquadFilter(),g=audio.createGain()
-src.buffer=buf;filter.type='lowpass';filter.frequency.setValueAtTime(4600,audio.currentTime);filter.frequency.exponentialRampToValueAtTime(220,audio.currentTime+1.55);g.gain.value=.008*volume
+src.buffer=buf;filter.type='lowpass';filter.frequency.setValueAtTime(4600,audio.currentTime);filter.frequency.exponentialRampToValueAtTime(220,audio.currentTime+1.55);g.gain.value=.006*volume*strikeEnergy
 src.connect(filter).connect(g).connect(audio.destination);src.start()}
 function explode(){
 practice=false;crash=true;impactTime=0;pause(true);clearTimeout(notifyTimer);quietVoice();cueText('');shatter()
 fire.position.copy(plane.position);fire.visible=!waterHit;view=0;tilt=0;look=.44;bank=pitch=vertical=spd=0
 $('note').innerText=waterHit?'Water impact · Flight ended':'Impact · Flight ended'}
 function burn(dt){
-let s=impactTime+=dt;impactStep(s,dt)
+let s=impactTime+=dt;impactStep(s,dt);if(s>3.8)document.body.classList.remove("crashReplay")
 let k=exp(-s*4)
-cam.position.copy(fire.position).add(V(-sin(heading+.48)*28,10+3*k,cos(heading+.48)*28))
+cam.position.copy(fire.position).add(V(-sin(heading+.48)*(24+strikeEnergy*10),10+3*k,cos(heading+.48)*(24+strikeEnergy*10)))
 cam.position.y=Math.max(cam.position.y,height(cam.position.x,cam.position.z)+4)
 cam.lookAt(fire.position.clone().add(V(k*sin(s*49),3+k*cos(s*55),0)))
 if(waterHit)return
-flash.intensity=1700*k+155*(1+sin(s*19)*.26)*clamp(6-s)
-for(let {m,smoke,spark,x,z,y,r,q} of pieces){
-let a=smoke?(s*.32+r)%1:(s*1.28+r)%1,fade=clamp((smoke?9:6)-s)
-if(spark){
-m.position.set(x*s,y*s-15*s*s,z*s);m.scale.set(.28,.76,1);m.material.color.setRGB(1,.34+r*.56,.06);m.material.opacity=clamp(1.45-s);m.visible=m.position.y>-.8&&s<1.5;continue}
-let spread=smoke?.18:.085+.22*k
-m.position.set(x*spread+a*wind*.16,a*(smoke?22:8)+q*2,z*spread)
-m.material.rotation=q*6+s*(r-.5)
-m.scale.setScalar(smoke?9+15*a:8+12*k+4*q)
-if(smoke){m.material.color.setScalar(.025+.095*q);m.material.opacity=clamp(s*3)*sin(PI*a)*.72*fade}
-else{m.material.color.setRGB(1,.12+.58*(1-a),.012+.08*k);m.material.opacity=(1-a)*fade}}
-if(s>9)fire.visible=false}
+blast(s)}

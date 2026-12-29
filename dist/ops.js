@@ -1,6 +1,6 @@
 // Dispatch, mission state and weather effects.
 let mission=0,checkpoint=0,failedEngine=false,finished=false,sonic=false,atHome=true
-const routes=[[0,162,240],[107,156,-380],[50,171,-1110]]
+const routes=[[0,162,240],[107,156,-380],[75,171,-1110]]
 const gates=routes.map(([x,y,z])=>{
  let g=group(scene,x,y,z)
  for(let i=0;i<12;i++){
@@ -45,7 +45,7 @@ function objective(){
  (failedEngine?(mission===2?'ENGINE OUT':'LEFT ENGINE OUT'):'RWY 36')+'   ·   '+Math.max(0,Math.round(p.z+330))+' m   ·   '+Math.round(abs(p.x))+' m '+(p.x>0?'RIGHT':'LEFT')
 }
 function finishMission(win,reason){
- finished=true;pause(true);gates.forEach(g=>g.visible=false)
+ finished=true;pause(true);if(crash)document.body.classList.add('crashReplay');gates.forEach(g=>g.visible=false)
  $('verdict').textContent=win?'Mission complete':'Mission failed'
  $('debrief').textContent=reason;document.body.classList.add('complete')
  if(win)ding()

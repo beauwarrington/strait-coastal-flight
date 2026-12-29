@@ -45,7 +45,14 @@ body.inside.active #fly{font-size:0;gap:0;width:43px;height:43px;padding:0;borde
 #task:empty,#mach:empty{display:none}
 @media(max-width:760px){#dispatch{background:linear-gradient(0deg,#041521e3,#051b2c55)}#brief{margin:auto}#task,#mach{top:calc(12% + 62px);font-size:10px}#brief>button{padding:12px;gap:10px}#brief small{font-size:12px}}
 @media(max-height:540px) and (min-width:650px){#brief{width:92%;margin:auto;display:grid;grid-template-columns:40% 55%;column-gap:5%;padding:10px 0}#brief>*{grid-column:1}#brief>.split:nth-of-type(4),#brief>button{grid-column:2}#brief>.split:nth-of-type(4){grid-row:1;margin-top:5px}#brief>button{padding:10px}#sortie1{grid-row:2}#sortie2{grid-row:3}#sortie3{grid-row:4}#brief h1{font-size:56px}#brief .split span{display:none}#free{padding:10px}#task,#mach{top:61px}}
-.delta #surfaces section:first-child,.delta #landing,.delta #approach{display:none!important}#dispatch,#brief{touch-action:pan-y}body.home #surfaces{display:none}</style><main id="dispatch">
+.delta #surfaces section:first-child,.delta #landing,.delta #approach{display:none!important}#dispatch,#brief{touch-action:pan-y}body.home #surfaces{display:none}#com{position:absolute;left:3%;top:calc(4% + 103px);padding:10px;font:12px monospace;color:#ffcf86}
+.home #com,.home #towerCall,.home #loads,.complete #towerCall{display:none}
+#towerCall{position:absolute;pointer-events:none;top:34%;left:50%;transform:translateX(-50%);width:max-content;max-width:72vw;padding:9px 14px;text-align:center;background:#071e2fc7;border-radius:8px;font-size:13px}
+#towerCall:empty{display:none}
+#loads{position:absolute;right:3%;top:calc(4% + 60px);font:bold 12px monospace;text-shadow:0 1px 3px black}
+@media(max-width:760px){#towerCall{top:31%;max-width:65vw;font-size:11px}#loads{font-size:10px}}
+body.crashReplay #results{display:none}
+</style><button id="com" title="Contact tower (T)">ATC</button><div id="towerCall"></div><div id="loads"></div><main id="dispatch">
 <div id="brief">
 <div class="eyebrow"><svg viewBox="0 0 50 40" style="width:34px;height:29px;fill:#ffbe59;stroke:none"><path d="M0 5h50L25 37l-5-7 15-18H6zm9 11h19l-5 6h-9z"/></svg> NORTH HAVEN　 /　 COASTAL FLIGHT</div>
 <h1>STRAIT</h1>
@@ -70,4 +77,4 @@ body.inside.active #fly{font-size:0;gap:0;width:43px;height:43px;padding:0;borde
 <section><button id="yawL" aria-label="Left rudder">‹</button><span><small>Rudder</small><i id="ball"></i></span><button id="yawR" aria-label="Right rudder">›</button></section>
 <section><button id="noseDown" aria-label="Trim down">−</button><span><small>Trim</small><output id="trimVal"></output></span><button id="noseUp" aria-label="Trim up">+</button></section>
 </div><div id="stick"><div></div></div><input id="power" type="range" min="0" max="100"><article id="panel"></article>
-<script src="three.min.js"></script><script src="world.js?v=3"></script><script src="atmosphere.js"></script><script src="audio.js?v=3"></script><script src="callouts.js"></script><script src="runway.js?v=3"></script><script src="impact.js"></script><script src="cockpit.js"></script><script src="ops.js?v=3"></script><script src="flight.js?v=3"></script>
+<script src="three.min.js"></script><script src="world.js?v=4"></script><script src="atmosphere.js"></script><script src="audio.js?v=4"></script><script src="callouts.js"></script><script src="runway.js?v=4"></script><script src="impact.js?v=4"></script><script src="cockpit.js"></script><script src="ops.js?v=4"></script><script src="coast.js?v=4"></script><script src="flight.js?v=4"></script>

@@ -1,15 +1,16 @@
 const T=THREE,V=(...a)=>new T.Vector3(...a),scene=new T.Scene,cam=new T.PerspectiveCamera(53,1,.15,26000),renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'})
 document.body.prepend(renderer.domElement)
-let quality=1,elapsedBudget=0,sampleCount=0
+let quality=.74,elapsedBudget=0,sampleCount=0
 function resize(){cam.aspect=innerWidth/innerHeight;cam.fov=cam.aspect<1?69:53;cam.updateProjectionMatrix();renderer.setPixelRatio(Math.min(3,Math.max(1.45,devicePixelRatio*1.22),Math.sqrt(8294400/(innerWidth*innerHeight)))*quality);renderer.setSize(innerWidth,innerHeight)}
 onresize=resize;resize()
 function adaptQuality(ms){
 if(document.hidden||ms<=0)return
 elapsedBudget+=Math.min(ms,150);sampleCount++
-if(sampleCount<14||elapsedBudget<1400)return
+if(ms>180&&sampleCount>1){quality=Math.max(.38,quality*.76);sampleCount=elapsedBudget=0;resize();return}
+if(sampleCount<12||elapsedBudget<850)return
 let avg=elapsedBudget/sampleCount,old=quality
-if(avg>43)quality=Math.max(.66,quality-.08)
-else if(avg<20&&sampleCount>65)quality=Math.min(1,quality+.035)
+if(avg>43)quality=Math.max(.38,quality-.08)
+else if(avg<24&&sampleCount>35)quality=Math.min(1,quality+.055)
 sampleCount=elapsedBudget=0
 if(old!==quality)resize()
 }
@@ -35,6 +36,10 @@ if(h>-25){
  h+=clamp((h+25)/34)*(1-alpine)*12*(noise(u/42,v/37)-.5)
 }
 if(abs(x)<310&&abs(z+1050)<950){let edge=Math.max((abs(x)-69)/145,(abs(z+1050)-763)/129);h=mix(6,h,clamp(edge+(f-.5)*.26*clamp(edge*3)))}
+// Grade the apron and excavate the tidal basin west of the eastern island.
+h=mix(h,6,clamp(Math.min((x+184)/32,(-x+40)/28,(395-abs(z+1050))/68)))
+let harborMask=clamp(Math.min((x-550)/45,(906-x)/55,(195-abs(z+665))/55))
+h=mix(h,mix(-19,2.8,clamp((x-759)/20)),harborMask)
 return Math.max(-160,h)*clamp((5750-Math.max(abs(x),abs(z)))/700)-70*clamp((5300-Math.max(0,10600-Math.max(abs(x),abs(z))))/400)}
 // Seamless fractal noise for the small turbulent edges of cloud banks.
 let vaporData=new Uint8Array(512*512)
@@ -284,7 +289,7 @@ terrain(11600,724,0,0);terrain(495,145,247,200)
  let o=new T.Object3D(),count=0
  for(let i=0;i<110000&&count<6200;i++){
  let x=rand()*6800-3100,z=rand()*6700-3400
- if(abs(x)<110&&abs(z+1050)<850)continue
+ if(abs(x)<180&&abs(z+1050)<850||abs(x-766)<120&&abs(z+665)<165)continue
  let y=surfaceY(groundMeshes[0],x,z)
  if(y<-.6||y>12||noise(x/52,z/52)<.45)continue
  let r=.48+rand()**2*4.1;o.position.set(x,y-.29*r,z);o.scale.set(r,r*(.46+.6*rand()),r*(.72+rand()));o.rotation.set(rand(),rand()*6,rand());o.updateMatrix()
@@ -305,7 +310,7 @@ for(let i=0;i<430000;i++){
 let x=rand()*9300-4800,z=rand()*9120-4690
 if(i<169000){x=rand()*5000-2450;z=rand()*5400-3000}
 if(i<1550){x=247+rand()*320-160;z=200+rand()*330-165}
-if(abs(x)<115&&abs(z+1050)<950||hypot(x-247,z-200)<33)continue
+if(abs(x)<175&&abs(z+1050)<950||abs(x-777)<100&&abs(z+665)<165||hypot(x-247,z-200)<33)continue
 let g=groundMeshes[0],local=groundMeshes[1]
 let y=Math.max(surfaceY(g,x,z),surfaceY(local,x,z))
 if(y<6||y>595||noise(x/170,z/170)+noise(x/42,z/42)*.35<.43+(y/730)**3)continue
