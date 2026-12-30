@@ -257,7 +257,7 @@ float body(vec3 q,float h,float rangeM){
  if(h<=0.||h>=1.)return 0.;
  vec2 xz=q.xz-drift();
  float field=texture2D(vapor,xz*.000106).r;
- float cover=field+.345*cloud-.654;
+ float cover=field+.345*cloud-.654-.35*(1.-smoothstep(.01,.15,cloud));
  if(cover<-.215)return 0.;
  vec3 local=vec3(xz.x-h*52.,q.y,xz.y+h*19.);
  vec2 warp=puff(local.zxy*.00052+vec3(.00056,-.00085,.00031)*tm);
@@ -351,7 +351,9 @@ program.fragmentShader='varying vec3 rayWorld; uniform float base,cloud;\n'+veil
 }
 })}
 function shader(geo,vert,frag,parent=scene){let m=new T.Mesh(geo,new T.ShaderMaterial({uniforms:U,side:T.DoubleSide,vertexShader:'varying vec3 p;'+(vert?'varying vec3 norm;':'')+(vert.includes('swell')?waveSource:'')+'void main(){p=(modelMatrix*vec4(position,1.)).xyz;'+vert+'gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}',fragmentShader:common+frag}));parent.add(m);return m}
+U.galacticPole={value:V()};U.celestial={value:new T.Matrix3()};U.aurora={value:0}
 let sky=shader(new T.SphereGeometry(18000,32,24),'',`
+uniform vec3 galacticPole;uniform mat3 celestial;uniform float aurora;
 void main(){
 vec3 d=normalize(p-cameraPosition);
 float g=max(0.,dot(d,sun)),v=max(0.,d.y);
@@ -367,7 +369,17 @@ streak+=.076*vec2(texture2D(vapor,streak*.57).r,texture2D(vapor,streak.yx*.72).r
 float b=smoothstep(.52,.81,texture2D(vapor,streak+texture2D(vapor,q*.035).rg*.029).r)*smoothstep(.06,.38,v);
 c=mix(c,lightColor()*(day*.91+.06),b*.115);
 float moon=max(dot(d,normalize(vec3(-.42,.24,-1.))),0.);
-c+=(1.-day)*(1.-b*.85)*(step(.997,n(floor(d.xy*810.)))*.6+vec3(.68,.82,1.)*(.23*pow(moon,80.)+smoothstep(.99972,.99982,moon)));
+if(day<.53){
+ vec3 eq=d*celestial;
+ vec2 uv=vec2(dot(eq,vec3(1.,.39,.53)),dot(eq,vec3(.23,1.,-.81)));
+ float knots=fb(uv*8.)-.5, dust=fb(uv*37.);
+ float lat=dot(d,galacticPole)+.068*knots;
+ float band=exp(-lat*lat*28.)*(.48+knots+.6*dust);
+ float rift=exp(-pow(abs(lat+.04*dust-.04),2.)*670.);
+ vec3 stars=mix(vec3(.058,.091,.16),vec3(.18,.148,.136),dust)*band*(1.-.78*rift)*smoothstep(.0,.3,v);
+ vec3 lunar=vec3(.75,.86,1.)*(.091*pow(moon,62.)+.19*pow(moon,1230.)+smoothstep(.999952,.999975,moon));
+ c+=(1.-smoothstep(.02,.53,day))*(1.-b*.85)*(stars+lunar);
+}
 }
 vec3 overcast=clouds(mix(c,horizon()*.83,cloud*.23),p-cameraPosition);
 vec3 haloRay=d-sun;
@@ -380,7 +392,7 @@ overcast=mix(overcast,vec3(.051,.079,.112)*(.53+front)+overcast*vec3(.35,.39,.45
 float az=atan(d.x,-d.z);
 float fold=.29+.082*sin(az*6.+tm*.13)+.035*sin(az*16.-tm*.26);
 float wave=exp(-abs(d.y-fold)*11.)*smoothstep(.02,.19,d.y)*(.38+.62*texture2D(vapor,vec2(az*.52+tm*.008,.21)).r);
-overcast+=mix(vec3(.03,.91,.56),vec3(.45,.18,.79),smoothstep(fold,fold+.12,d.y))*wave*(1.-day)*(1.-cloud);
+overcast+=mix(vec3(.03,.91,.56),vec3(.45,.18,.79),smoothstep(fold,fold+.12,d.y))*wave*(1.-day)*(1.-cloud)*aurora;
 float orbit=smoothstep(9500.,24500.,cameraPosition.y);
 overcast=mix(overcast,mix(vec3(.16,.55,.96),vec3(.004,.009,.039),smoothstep(-.16,.14,d.y+.042*d.x*d.x)),orbit*smoothstep(-.21,-.13,d.y));
 gl_FragColor=vec4(overcast+flashSky*vec3(.57,.71,1.)*(.19+1.3*pow(max(dot(d,boltDir),0.),9.)),1.);}`)
@@ -608,6 +620,24 @@ if(photoReady>.5){
  textureColor=mix(beach*vec3(1.23,1.16,1.03),textureColor,smoothstep(2.,7.,h+2.*b));
  float blendWeight=(.72-.27*smoothstep(390.,2450.,rangeToEye))*smoothstep(696.,900.,radius)*(1.-ice);
  c=mix(c,textureColor*(.69+.56*macro.b+.31*(macro.a-.88)),blendWeight);
+}
+// Mown verges fade into the natural meadow beyond each airfield.
+vec2 northDist=abs(p.xz-vec2(0.,-1050.))-vec2(27.,720.);
+vec2 keyDist=abs(p.xz-vec2(1110.,2860.))-vec2(24.,258.);
+vec2 ridgeDist=abs(p.xz-vec2(-1950.,1200.))-vec2(24.,258.);
+float apronDist=min(max(northDist.x,northDist.y),min(max(keyDist.x,keyDist.y),max(ridgeDist.x,ridgeDist.y)));
+if(apronDist<62.&&N.y>.74){
+ float stripe=clamp(2.9*sin(p.x*.72+.14*sin(p.z*.046)),-1.,1.);
+ float turf=fb(p.xz*.083);
+ vec3 cut=mix(vec3(.153,.249,.078),vec3(.47,.461,.193),smoothstep(.24,.79,turf));
+ if(photoReady>.5){
+  vec3 sod=texture2D(grassPhoto,p.xz*.068).rgb;
+  sod=mix(sod,texture2D(grassPhoto,p.zx*.42).rgb,.64*(1.-smoothstep(13.,100.,rangeToEye)));
+  cut=mix(cut,sod*vec3(.92,1.06,.83),.55);
+ }
+ cut*=.96+.087*stripe+.24*(grain-.5)+.17*(fb(p.zx*1.4)-.5);
+ cut=mix(vec3(.41,.365,.238)*(.75+.46*grain),cut,smoothstep(.18,2.6,apronDist+turf-.48));
+ c=mix(c,cut,1.-smoothstep(29.,61.,apronDist+13.*(turf-.5)));
 }
 float snowLine=h+89.*(macro.b-.5)+61.*(seams-.5)+52.*(scree.b-.5)-150.*cliff;
 float powder=smoothstep(507.,604.,snowLine+packSnow*391.)*smoothstep(0.,.18,packSnow);

@@ -123,11 +123,7 @@ function buildWild(){
  for(let i=0;i<24;i++)hazeSprite(burst,0,0,0,26,0xc5efff,.68)
  wingMist=group(plane)
  for(let s of [-1,1])hazeSprite(wingMist,3*s,.31,.8,4,0xf3ffff,.55).scale.y=1.2
- for(let i=0;i<2;i++){
- let g=group(scene);box(g,0xbc3720,0,1.5,0,3,3,7);box(g,lamp,0,3.2,-1,1.9,.4,.7)
- for(let s of [-1,1])for(let z of [-2,2])oval(g,black,1.5*s,.68,z,.35,.65,.65)
- trucks.push(g)
- }
+ for(let i=0;i<2;i++)trucks.push(makeTender(scene,i))
  readyWild=true
 }
 function wildReset(n){
@@ -354,7 +350,6 @@ function wildFrame(dt,seconds){
  if(runner.visible){let a=pilot.ghost.find(v=>v[0]>=t)||pilot.ghost.at(-1);runner.position.fromArray(a,1);runner.rotation.set(a[4],-a[5],-a[6],'YXZ')}
  if(finished&&jobTime===999)sprayAt-=dt;let age=t-sprayAt;burst.visible=age<2.5
  if(burst.visible)burst.children.forEach((m,k)=>{m.position.copy(dropPoint).add(V(sin(k)*age*28,-age*(25+k*2),cos(k)*age*32));m.material.opacity=clamp(1-age*.38);m.scale.setScalar(9+34*age)})
- trucks.forEach((g,k)=>{g.visible=(rough||belly||crash||r===13)&&abs(p.x)<125&&abs(p.z+1050)<940;g.position.set(-52-k*6,6,clamp(-1050+(p.z+1050)*clamp((landed?t-touchTime:impactTime)/5),-1740,-370));g.children[1].visible=sin(seconds*12+k)>0})
  hangarBay.visible=atHome&&careerMode
  if(atHome)return
  if(!r&&book.visited.length>=3&&!pilot.badges.includes('Explorer')){pilot.badges.push('Explorer');saveWild();message('Badge earned · Explorer')}
@@ -438,22 +433,6 @@ function setupWild(){
 }
 let landingBeam
 const hangarBay=group(scene,-326,207.7,-176)
-function buildHangar(){
- const zinc=0x274151,rail=0xffb135,lit=new T.MeshBasicMaterial({color:0xffefd4})
- box(hangarBay,0x364a53,0,-.18,0,91,.25,86)
- for(let s of [-1,1]){
- box(hangarBay,zinc,s*35,10,0,.6,20,72);box(hangarBay,zinc,0,10,35*s,70,20,.6)
- for(let j=-3;j<=3;j++){
- box(hangarBay,0x15252e,j*10,10,34*s,.7,20,.68);box(hangarBay,lit,j*10+3,10,34*s,4.8,.48,1)
- box(hangarBay,0x15252e,34*s,10,j*10,.68,20,.7);box(hangarBay,lit,34*s,10,j*10+3,1,.48,4.8)
- box(hangarBay,rail,s*10,-.04,j*4,.12,.025,3.5)
- }
- }
- box(hangarBay,zinc,0,19,0,75,.5,75)
- for(let j=-3;j<=3;j++)box(hangarBay,lit,0,18,j*6,40,.18,.31)
- let circle=mesh(hangarBay,new T.RingGeometry(10,10.13,80),rail,0,-.03,0);circle.rotation.x=-PI/2
- hangarBay.visible=false
-}
 // Billowing ash: noise distorts both the silhouette and internal optical density.
 let eruptionHalo,embersPeak
 function ashTexture(seed){

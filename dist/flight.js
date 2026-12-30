@@ -7,7 +7,7 @@ let cloudBase=1150,playing=false,fast=false,crash=false,time=16.75,weather=0,win
 const names=['Cessna 172','Charter Jet','Concorde','Floatplane','Stunt Biplane','Fighter Jet'],conditions=['Clear','Cloudy','Fog','Rain','Storm','Snowstorm']
 function message(s){$('note').innerText=s;clearTimeout(notifyTimer);notifyTimer=setTimeout(()=>$('note').innerText='',2600)}
 function environment(){resetStorm();U.storm.value=+(weather===4);windNow=wind;
-let a=(time-6)*PI/12,b=clamp(sin(a)*3+.25),d=clamp(1.2-sin(a)*2)*b,c=[.17,.81,.67,.97,1,.94][weather],f=.00012+(100-visibility)*.000006+[0,.00014,.0015,.00055,.00085,.00115][weather]
+let a=(time-6)*PI/12,b=clamp(sin(a)*3+.25),d=clamp(1.2-sin(a)*2)*b,c=[.01+.16*b,.81,.67,.97,1,.94][weather],f=.00012+(100-visibility)*.000006+[0,.00014,.0015,.00055,.00085,.00115][weather]
 U.base.value=cloudBase/3.281;U.windSpeed.value=wind;U.sun.value.set(-cos(a)*.66,sin(a),-.8).normalize();U.day.value=b*(1-c*.32);U.dusk.value=d;U.cloud.value=c;U.fog.value=f
 light.position.copy(U.sun.value).multiplyScalar(100);light.color.setRGB(1,.94-.42*d,.86-.57*d);light.intensity=b*2.83*(1-c*.8);hemi.intensity=.36+1.27*b*(1-.42*c)
 scene.fog.color.setRGB(.02+.58*b,.035+.7*b-.25*d,.07+.76*b-.5*d);scene.fog.density=f*.73
@@ -229,7 +229,7 @@ function frame(now){
  if(atHome&&menuRendered&&menuIndex===$('hangar').value){last=now;requestAnimationFrame(frame);return}
  menuRendered=atHome;menuIndex=$('hangar').value
  if(!atHome&&playing&&selectedQuality==='auto')adaptQuality(now-last);let dt=Math.min(.16,(now-last)*.001);last=now;let seconds=now*.001
-if(atHome){bank=careerMode?0:-.175;plane.position.set(-326,210,-176);pitch=.025;heading=0;}if(playing&&!replaying){if(!drag){look*=exp(-dt*1.45);tilt*=exp(-dt*2)}let steps=Math.max(1,Math.ceil(dt*100));for(let i=0;i<steps&&playing;i++)physics(dt/steps)}
+if(atHome){bank=careerMode?0:-.175;gearPos=+careerMode;plane.position.set(-326,210,-176);pitch=careerMode?0:.025;heading=0;}if(playing&&!replaying){if(!drag){look*=exp(-dt*1.45);tilt*=exp(-dt*2)}let steps=Math.max(1,Math.ceil(dt*100));for(let i=0;i<steps&&playing;i++)physics(dt/steps)}
 atmosphereStep();supersonic();coastalActivity();extraFlight();deckFrame();gearFrame();islandLife(dt);if(audio)engine()
 for(let pivot of rudderPivots)pivot.rotation.y=rudder*.52;moveSurfaces();plane.rotation.set(pitch,-heading,-bank,'YXZ');prop.rotation.z=cold?0:seconds*57;strobe.visible=seconds%1.4<.17
 plane.visible=!crash&&view!==1
@@ -238,7 +238,7 @@ cam.position.copy(plane.position)
 if(view===1){cam.rotation.set(pitch-.136,-heading,-bank,'YXZ')}
 else{cam.position.addScaledVector(V(-sin(angle)*cos(elev),sin(elev),cos(angle)*cos(elev)),scale*16.6);cam.rotation.set(-elev+.112,-angle,-bank*.18,'YXZ')}
 cabinCamera(now,dt);flightLens(dt);deckShake();groundShake();
-if(atHome)previewCamera();wildFrame(dt,seconds);trackShadow();sceneryStep(dt);navigation(dt)
+wildFrame(dt,seconds);if(atHome&&careerMode)standAircraft();if(atHome)previewCamera();trackShadow();havenFrame(dt,seconds);sceneryStep(dt);navigation(dt)
 if(crash&&!replaying)burn(dt);sky.position.copy(cam.position);water.position.x=cam.position.x;water.position.z=cam.position.z;beam.rotation.y=seconds*.88;U.tm.value=seconds
 rain.visible=(weather===3||weather===4)&&cam.position.y<U.base.value+275;if(rain.visible){rain.position.copy(cam.position);rain.rotation.z=weather===4?-.52:0;let a=rainGeo.attributes.position;for(let i=0;i<a.count;i+=2){let y=a.getY(i)-dt*(weather===4?54:34);if(y< -35)y+=70;a.setY(i,y);a.setY(i+1,y+.86)}a.needsUpdate=true}
 let q=cam.position,high=clamp((q.y-U.base.value)/(225+U.cloud.value*160))
