@@ -1,4 +1,30 @@
-const T=THREE,V=(...a)=>new T.Vector3(...a),scene=new T.Scene,cam=new T.PerspectiveCamera(53,1,.15,26000),renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'})
+const T=THREE,V=(...a)=>new T.Vector3(...a),scene=new T.Scene,cam=new T.PerspectiveCamera(53,1,.15,26000),renderer=createRenderer()
+function graphicsNotice(text){
+ const boot=document.getElementById('boot')
+ boot.classList.remove('ready');boot.style.pointerEvents='auto'
+ boot.innerHTML='<em>STRAIT</em><span style="text-align:center;max-width:78vw">'+text+'</span><button style="background:#ffca71;color:#102535;padding:12px">Retry graphics</button>'
+ boot.querySelector('button').onclick=()=>{try{localStorage.setItem('strait.graphics','lite')}catch{} location.reload()}
+}
+function createRenderer(){
+ let canvas=document.createElement('canvas')
+ try{
+  const r=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
+  canvas.addEventListener('webglcontextlost',e=>{
+   e.preventDefault()
+   if(playing)pause(true)
+   graphicsNotice('Restoring 3D graphics…')
+  })
+  canvas.addEventListener('webglcontextrestored',()=>{
+   quality=.49;selectedQuality='lite';$('qualityMode').value='lite'
+   resize();menuRendered=false
+   $('boot').style.pointerEvents='none';$('boot').classList.add('ready')
+  })
+  return r
+ }catch(error){
+  graphicsNotice('WebGL is unavailable. Close other 3D tabs or restart your browser, then retry.')
+  throw error
+ }
+}
 document.body.prepend(renderer.domElement)
 let quality=.74,elapsedBudget=0,sampleCount=0
 function resize(){cam.aspect=innerWidth/innerHeight;cam.fov=cam.aspect<1?69:53;cam.updateProjectionMatrix();renderer.setPixelRatio(Math.min(3,Math.max(1.55,devicePixelRatio*1.15),Math.sqrt(8294400/(innerWidth*innerHeight)))*quality);renderer.setSize(innerWidth,innerHeight)}

@@ -27,7 +27,10 @@ function previewCamera(){
  let distance=span*(portrait?1.35/cam.aspect:Math.max(1.5,2.2/cam.aspect))
  if(careerMode)distance=Math.min(distance,23)
  let dir=V(-.8,careerMode?.205:.285,-.55).normalize()
- if(careerMode&&garageOpen)dir.copy(bayAngles[bayView]).normalize()
+ if(careerMode&&garageOpen){
+  dir.copy(bayAngles[bayView]).normalize()
+  distance=Math.min(distance,19.6/abs(dir.x),19.6/abs(dir.z),(9.2-p.y+hangarBay.position.y)/dir.y)
+ }
  if(!careerMode&&U.day.value<.18)dir.set(-.574,-.105,-.812).normalize()
  cam.position.copy(p).addScaledVector(dir,distance);cam.lookAt(p);cam.updateMatrixWorld()
  plane.updateMatrixWorld(true)
@@ -115,7 +118,7 @@ function setupRelease(){
  $('qualityMode').value=localStorage.getItem('strait.graphics')||'auto'
  }catch{}
  function qualityChange(){
-  selectedQuality=$('qualityMode').value;quality=selectedQuality==='fine'?1.1:selectedQuality==='lite'?.49:.83
+  selectedQuality=$('qualityMode').value;quality=selectedQuality==='fine'?1.1:selectedQuality==='lite'?.49:.63
   try{localStorage.setItem('strait.graphics',selectedQuality)}catch{}
   resize();menuRendered=false
  }

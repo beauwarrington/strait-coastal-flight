@@ -227,6 +227,7 @@ document.addEventListener('keydown',e=>{if(e.code==='Space'||e.code==='KeyL')rea
 let last=performance.now(),prev=0
 let menuRendered=false,menuIndex=-1
 function frame(now){
+ if(renderer.getContext?.().isContextLost()){last=now;requestAnimationFrame(frame);return}
  if(atHome&&menuRendered&&menuIndex===$('hangar').value){last=now;requestAnimationFrame(frame);return}
  menuRendered=atHome;menuIndex=$('hangar').value
  if(!atHome&&playing&&selectedQuality==='auto')adaptQuality(now-last);let dt=clamp((now-last)*.001,0,.25);last=now;let seconds=now*.001
@@ -245,7 +246,20 @@ rain.visible=(weather===3||weather===4)&&cam.position.y<U.base.value+275;if(rain
 let q=cam.position,high=clamp((q.y-U.base.value)/(225+U.cloud.value*160))
 let density=clamp((.09+U.cloud.value*.40)*sin(PI*high))
 scene.fog.density=U.fog.value*.73+.007*density
-if(now-prev>120){hud();prev=now}effects(seconds,dt);cam.updateMatrixWorld();flightFX.frame();podFrame(dt);renderClouds();glazingStep(dt);alpineFrame(dt);renderer.render(scene,cam);exposeMotion();if(atHome)$('boot').classList.add('ready');requestAnimationFrame(frame)}
+if(now-prev>120){hud();prev=now}effects(seconds,dt);cam.updateMatrixWorld();flightFX.frame();podFrame(dt)
+ if(hangarBay.visible){
+  // Opaque maintenance bay: skip miles of hidden terrain, cloud and reflection work.
+  const hidden=[]
+  for(let obj of scene.children){
+   if(!obj.visible||obj===plane||obj===hangarBay||obj===footprint||obj===light||obj===light.target||obj===hemi)continue
+   hidden.push(obj);obj.visible=false
+  }
+  renderer.getDrawingBufferSize(screenSize)
+  try{renderer.render(scene,cam)}finally{for(let obj of hidden)obj.visible=true}
+ }else{
+  renderClouds();glazingStep(dt);alpineFrame(dt);renderer.render(scene,cam);exposeMotion()
+ }
+ if(atHome)$('boot').classList.add('ready');requestAnimationFrame(frame)}
 setupWild();setupGarage();const flightFX=installFlightFX();selectFeel();audioIcon();setupDispatch();setupRelease();hud();requestAnimationFrame(frame)
 
 $('com').onclick=requestTower;addEventListener('resize',()=>menuRendered=false)
