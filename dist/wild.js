@@ -60,10 +60,41 @@ function makeFleet(){
      for(let d of [-1,1]){let end=z+d*(i===9?3.52:1.12);cyl(g,dark,s*x,y,end,r*.8,r*.8,.05).rotation.x=PI/2;oval(g,alloy,s*x,y,end,.17,.17,.3)}
      if(i===10)screw(s*x,y,z-1.29,1.28)
     }
-    if(i===10)oval(g,0xb61d18,s*6,-.2,0,.32,.39,1.4)
+    if(i===10){
+     oval(g,0xb61d18,s*6,-.2,0,.32,.39,1.4)
+     for(let k of [-1,1])rod(g,painted,V(s*6,.05,k*.52),V(s*6,1.06,k*.32),.068)
+     rod(g,alloy,V(s*6,.08,-.21),V(s*5.47,.98,.04),.04)
+     oval(g,0xb62921,s*w,1.09,.18,.21,.088,.54)
+     box(g,0xb62519,s*1.25,.366,4.06,.23,.17,1.15)
+    }
+    if(i===6){
+     box(g,painted,s*1.42,.58,2.26,2,.24,.91)
+     box(g,painted,s*2.25,.37,4.53,.25,.31,1.92)
+    }
+    if(i===11)for(let x of [2.8,5.7]){
+     let edge=-.53+3.08*x/w
+     rod(g,painted,V(s*x,-.53,-1.1),V(s*x,.78*x/w,edge),.155)
+     rod(g,painted,V(s*x,-.4,-.57),V(s*x,.78*x/w,edge+.48),.125)
+    }
+    if(i===9)rod(g,painted,V(s*2.25,.16,4.8),V(s*2.25,.44,6.36),.17)
+    let a=foil.geometry.attributes.position,lines=[]
+    for(let n of [5,12,20,25,29,31]){
+     for(let v=0;v<64;v++){
+      for(let u of [v,(v+1)%64]){let q=n*64+u;lines.push(a.getX(q),a.getY(q)+.003,a.getZ(q))}
+     }
+    }
+    for(let n=3;n<31;n++)for(let v of [7,56])for(let u of [n,n+1]){
+     let q=u*64+v;lines.push(a.getX(q),a.getY(q)+(v===7?.006:-.006),a.getZ(q))
+    }
+    let seams=new T.LineSegments(new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute(lines,3)),new T.LineBasicMaterial({color:0x1b252c,transparent:true,opacity:.32}))
+    foil.add(seams)
     if(i===13)rod(g,alloy,V(.4*s,-.5,-.21),V(s*4,1,-.1),.048)
    }
    if(i===7||i===13)screw(0,0,-l,1.29)
+  }
+  if(i===10){
+   oval(g,0xbe2e23,0,-.57,-.56,.63,.59,3.59)
+   fin(g,0xca3427,[[3.53,1.43],[4.56,1.98],[4.89,1.45]],.154)
   }
   let wheels=group(g);legsWild.push(wheels)
   for(let x of [-1,0,1]){
@@ -299,7 +330,7 @@ function wildPhysics(dt){
  }
  if(i===10&&height(p.x,p.z)<-2&&p.y<12.3&&gearPos<.1&&spd<74&&tank<1){
  tank=clamp(tank+dt*.52)
- if(tank===1)message('Tank full · Climb to 490 ft')
+ if(tank===1){message('Tank full · Climb to 490 ft');ding()}
  }
  if(r===6&&p.z>1010&&abs(control)<.1){let target=tank>.85?161:8;p.y+=dt*clamp((target-p.y)*1.4,-10,16);gamma*=exp(-dt*8);pitch*=exp(-dt*3)}
  if(r===12){leaders.position.set(524+32*sin(t*.2),263,1864-110*t);jobTime=p.distanceTo(leaders.position)<65?jobTime+dt:Math.max(0,jobTime-dt)}
@@ -399,7 +430,7 @@ function wildFrame(dt,seconds){
  race.forEach((g,k)=>{g.visible=(r===7||r===16)&&k>=checkpoint&&k<(r===7?6:5)||r===15&&k===0;g.rotation.x=r===15?PI/2:0;g.material.color.setHex(k===checkpoint?0xffc24d:0x70dedb)})
  runner.visible=r===7&&pilot.ghost.length>1&&t<pilot.best
  if(runner.visible){let a=pilot.ghost.find(v=>v[0]>=t)||pilot.ghost.at(-1);runner.position.fromArray(a,1);runner.rotation.set(a[4],-a[5],-a[6],'YXZ')}
- let age=t-sprayAt;burst.visible=age<2.5
+ if(finished&&jobTime===999)sprayAt-=dt;let age=t-sprayAt;burst.visible=age<2.5
  if(burst.visible)burst.children.forEach((m,k)=>{m.position.copy(dropPoint).add(V(sin(k)*age*28,-age*(25+k*2),cos(k)*age*32));m.material.opacity=clamp(1-age*.38);m.scale.setScalar(9+34*age)})
  trucks.forEach((g,k)=>{g.visible=(rough||belly||crash||r===13)&&abs(p.x)<125&&abs(p.z+1050)<940;g.position.set(-52-k*6,6,clamp(-1050+(p.z+1050)*clamp((landed?t-touchTime:impactTime)/5),-1740,-370));g.children[1].visible=sin(seconds*12+k)>0})
  hangarBay.visible=atHome&&careerMode
@@ -411,7 +442,7 @@ function wildFrame(dt,seconds){
  $('whReplay').hidden=playing||finished
  $('glassRain').hidden=view!==1||weather<3||replaying
  $('whFlash').style.opacity=view===1?U.flashSky.value*.47:0
- if(!r&&peer?.readyState==='open')networkStep()
+ if(!r&&peer?.readyState==='open'&&!replaying)networkStep()
  else if(otherPilot)otherPilot.visible=false
 }
 function systems(){
@@ -425,7 +456,7 @@ function systems(){
  if(mission===13)add('AUX · Gravity gear extension',()=>{aux=true;gearSet(true);message('Auxiliary gear extending')})
  add('Radio · '+(radioOn?'On':'Off'),()=>radioOn=!radioOn)
  add('Landing light · '+(lightOn?'On':'Off'),()=>lightOn=!lightOn)
- add('Instant replay',()=>{resume=false;playback();wasRunning=true})
+ if(track.length>2)add('Instant replay',()=>{let running=resume;resume=false;playback();wasRunning=running})
  add('Return',()=>{});d.showModal()
 }
 let peer,connection,otherPilot,lastSend=-1,peerAt=0
