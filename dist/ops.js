@@ -119,13 +119,10 @@ for(let side of [-1,1]){
  rod(sstGear,alloy,V(x*side,-.18,z),V(x*side,-1.7,z),.051)
  cyl(sstGear,black,x*side,-1.73,z,.18,.18,.18).rotation.z=PI/2}
 }
-const shock=mesh(sst,new T.ConeGeometry(4,6,48,1,true),new T.MeshBasicMaterial({color:0xe9faff,transparent:true,depthWrite:false,side:T.DoubleSide}),0,0,1)
-shock.rotation.x=-PI/2
 function supersonic(){
  if(!sonic)return
- let m=mach();sonicTransition(m)
+ let m=mach();if(playing&&!atHome&&!crash&&!replaying)sonicTransition(m)
  visor.rotation.x=-.215*clamp((120-spd)/44)
- shock.material.opacity=.22*exp(-(((m-1)/.034)**2))
  burners.forEach((b,i)=>{b.material.opacity=clamp((thrust-.88)*8)*(.67+.15*sin(61*t+i));b.scale.z=.45+.18*sin(t*42+i)})
  deltaTabs.forEach((tab,i)=>tab.rotation.x=-elevator*.32+(i?1:-1)*aileron*.29)
 }
@@ -177,7 +174,5 @@ function sonicTransition(m){
  if(m<1||crossedMach)return
  crossedMach=true
  message('Mach 1 · Supersonic')
- if(view!==1&&activeAudio()){
-  tone(101,26,.41,.22);tone(68,25,.64,.19,.14)
- }
+ flightFX.boomFX()
 }

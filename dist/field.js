@@ -94,7 +94,7 @@ function spawnFlight(){
  if(start==='isles'){p.set(2650,sonic?980:710,3520);heading=-.31}
  if(start==='ridge'){p.set(-3200,sonic?945:732,4180);heading=.15}
  if(start==='high'){p.set(0,sonic?5500:1620,1100);heading=1.15}
- if(chosenPlane===5){spd=405;throttle=thrust=.95}
+ if(chosenPlane===5){spd=294;throttle=thrust=1}
 }
 function setFinal(){
  plane.position.set(0,62,650);bank=look=0;wind=windNow=turb=0

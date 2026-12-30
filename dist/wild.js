@@ -30,84 +30,13 @@ let startAtTime=-1,commAt=8,hangarIndex=0,powerOn=true,lightOn=true,radioOn=true
 const skins=[0,0xba2724,0x128684,0x133451,0xe2ac37,0xeae8e2],skinNames=['Factory','Vermilion','Lagoon','Midnight','Sunburst','Pearl']
 vRotate.push(56,36,5,82,33,72,21,20);vFinal.push(61,43,15,80,37,75,23,24)
 function makeFleet(){
- for(let [j,[name,type,price,speed,col,w,l]] of specs.entries()){
-  let i=j+6,g=group(plane),painted=coatedSkin(new T.MeshPhongMaterial({color:col})),dark=0x25292c
-  g.visible=false;fleetModels.push(g);names.push(name)
-  let wide=i===11?1.04:i===12?.28:i===9?.56:i===8?.93:.7,h=wide*(i===10?1.4:1.04)
-  let shell=loft(g,[[-l,.02,.04,-.1],[-l*.91,.56*wide,.59*h,0],[-l*.68,wide,h,0],[.32*l,wide,h,0],[.72*l,.53*wide,.55*h,.21],[l,.06,.08,.4]],painted)
-  shell.material.side=T.DoubleSide
-  oval(g,coatedSkin(glass),0,h*.66,-l*.62,wide*.91,.5,l*.214)
-  if(i===11)oval(g,painted,0,.65,-4,.95,.78,3.45)
-  if(i===8||i===11||i===10)for(let s of [-1,1])for(let z=-l*.56;z<l*.39;z+=i===11?.39:.97)oval(g,glass,s*wide,.19,z,.04,.105,.08)
-  function screw(x,y,z,rad,heli=false){
-   let m=group(g,x,y,z);motors.push([m,i,heli]);oval(m,dark,0,0,0,.19,.19,.28)
-   for(let a=0;a<3;a++){let b=group(m);b.rotation.z=a*PI*2/3;box(b,dark,0,rad*.5,0,.13,rad,.055);box(b,0xf7c34a,0,rad*.95,0,.14,rad*.08,.06)}
-  }
-  if(i===8){
-   for(let s of [-1,1]){let y=s>0?2.3:1.65;box(g,painted,0,y/2,s*3.6,1.1,y,1.47);screw(0,y+.12,s*3.6,4.2,true)}
-  }else{
-   if(i!==6&&i!==9)fin(g,i===11?navy:painted,[[l*.41,.38],[l*.86,i===11?3.5:1.94],[l,.38]],.12)
-   for(let s of [-1,1]){
-    let high=[10,13].includes(i)?.8:0
-    let foil=wing(g,painted,0,s*w,i===9?1:-.53,i===9?5:i===11?2.55:.18,i===9?11:i===11?4:2,i===12?.31:1,i===11?.78:.29)
-    foil.position.y=high
-    if(i!==9)wing(g,painted,0,s*Math.min(3,w*.36),l*.74,l*.89,1.3,.64,.13).position.y=.39
-    if(i===6||i===9)fin(g,painted,[[l*.42,.26],[l*.83,2],[l,.19]],.13).position.x=s*2.25
-    oval(g,new T.MeshBasicMaterial({color:s<0?0xff2417:0x64ffc2}),s*w,high+(i===11?.78:.29),i===9?5:i===11?2.55:.18,.09,.07,.09)
-    if([6,9,10,11].includes(i))for(let x of i===11?[2.8,5.7]:[2.2]){
-     let z=i===6?2.2:i===9?2.6:-1.18,y=i===6?.89:i===11?-.54:high,r=i===9?.61:.52
-     cyl(g,painted,s*x,y,z,r,r*.86,i===9?7:2.2).rotation.x=PI/2
-     for(let d of [-1,1]){let end=z+d*(i===9?3.52:1.12);cyl(g,dark,s*x,y,end,r*.8,r*.8,.05).rotation.x=PI/2;oval(g,alloy,s*x,y,end,.17,.17,.3)}
-     if(i===10)screw(s*x,y,z-1.29,1.28)
-    }
-    if(i===10){
-     oval(g,0xb61d18,s*6,-.2,0,.32,.39,1.4)
-     for(let k of [-1,1])rod(g,painted,V(s*6,.05,k*.52),V(s*6,1.06,k*.32),.068)
-     rod(g,alloy,V(s*6,.08,-.21),V(s*5.47,.98,.04),.04)
-     oval(g,0xb62921,s*w,1.09,.18,.21,.088,.54)
-     box(g,0xb62519,s*1.25,.366,4.06,.23,.17,1.15)
-    }
-    if(i===6){
-     box(g,painted,s*1.42,.58,2.26,2,.24,.91)
-     box(g,painted,s*2.25,.37,4.53,.25,.31,1.92)
-    }
-    if(i===11)for(let x of [2.8,5.7]){
-     let edge=-.53+3.08*x/w
-     rod(g,painted,V(s*x,-.53,-1.1),V(s*x,.78*x/w,edge),.155)
-     rod(g,painted,V(s*x,-.4,-.57),V(s*x,.78*x/w,edge+.48),.125)
-    }
-    if(i===9)rod(g,painted,V(s*2.25,.16,4.8),V(s*2.25,.44,6.36),.17)
-    let a=foil.geometry.attributes.position,lines=[]
-    for(let n of [5,12,20,25,29,31]){
-     for(let v=0;v<64;v++){
-      for(let u of [v,(v+1)%64]){let q=n*64+u;lines.push(a.getX(q),a.getY(q)+.003,a.getZ(q))}
-     }
-    }
-    for(let n=3;n<31;n++)for(let v of [7,56])for(let u of [n,n+1]){
-     let q=u*64+v;lines.push(a.getX(q),a.getY(q)+(v===7?.006:-.006),a.getZ(q))
-    }
-    let seams=new T.LineSegments(new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute(lines,3)),new T.LineBasicMaterial({color:0x1b252c,transparent:true,opacity:.32}))
-    foil.add(seams)
-    if(i===13)rod(g,alloy,V(.4*s,-.5,-.21),V(s*4,1,-.1),.048)
-   }
-   if(i===7||i===13)screw(0,0,-l,1.29)
-  }
-  if(i===10){
-   oval(g,0xbe2e23,0,-.57,-.56,.63,.59,3.59)
-   fin(g,0xca3427,[[3.53,1.43],[4.56,1.98],[4.89,1.45]],.154)
-  }
-  let wheels=group(g);legsWild.push(wheels)
-  for(let x of [-1,0,1]){
-   let r=i===13?.43:.255,z=x?.87:-l*.66,y=-(i===11||i===9||i===6?1.92:1.68)+r
-   rod(wheels,alloy,V(.3*x,-.18,z),V(x,y,z),.067);cyl(wheels,dark,x,y,z,r,r,.23).rotation.z=PI/2;cyl(wheels,alloy,x,y,z,r*.45,r*.45,.25).rotation.z=PI/2
-  }
- }
+ rebuildFleet()
  fleetModels.forEach((g,i)=>{
   let made=new Map();paintable[i]=[]
   g.traverse(o=>{
-   if(!o.isMesh||!o.material.isMeshPhongMaterial||o.geometry.type!=='BufferGeometry'||o.geometry.attributes.position.count<240)return
+   if(!o.isMesh||o.material===coatedSkin(glass)||o.material===coatedSkin(alloy)||!o.material.isMeshPhongMaterial||o.geometry.type!=='BufferGeometry'||o.geometry.attributes.position.count<240)return
    let src=o.material
-   if(!made.has(src)){let m=src.clone();m.onBeforeCompile=src.onBeforeCompile;m.side=T.DoubleSide;made.set(src,m);paintable[i].push([m,m.color.clone()])}
+   if(!made.has(src)){let m=src.clone();m.customProgramCacheKey=src.customProgramCacheKey;m.onBeforeCompile=src.onBeforeCompile;m.side=T.DoubleSide;made.set(src,m);paintable[i].push([m,m.color.clone()])}
    o.material=made.get(src)
   });repaint(i)
  })
@@ -212,7 +141,7 @@ function wildStart(){
  if(!mission){
   if(onRoll&&i!==12){cold=true;powerOn=false;message('Start engine · I or Systems')}
   if(i>=6&&!onRoll&&$('startAt').value!=='final'){
-   spd=specs[i-6][3];if(i===9){spd=430;thrust=throttle=1}
+   spd=specs[i-6][3];if(i===9){spd=282;thrust=throttle=1}
    if(i===12){p.set(500,330,1000);thrust=throttle=0}
    if(i===8)throttle=thrust=.5
   }
