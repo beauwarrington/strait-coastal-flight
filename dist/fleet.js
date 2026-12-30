@@ -37,7 +37,10 @@ function rebuildFleet(){
   }
   let geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(v,3));geo.computeVertexNormals()
   mesh(b,geo,new T.MeshPhongMaterial({color:0x66717a,side:T.DoubleSide}),0,0,0)
-  oval(b,steel,0,0,l,.21*r,.21*r,r*.47)
+  front(b,carbon,0,0,l+.024,.45*r,.02)
+  ring(b,hotMetal,0,0,l+.054,r*.446,r*.046)
+  oval(b,iron,0,0,l+.03,.248*r,.248*r,r*.52)
+  for(let f of [-.72,.36])ring(b,carbon,0,0,l*f,r*(f<0?1:.987),r*.009)
   if(spike)cyl(b,carbon,0,0,-l-.58,0,r*.6,1.2,32).rotation.x=-PI/2
   else oval(b,steel,0,0,-l,r*.23,r*.23,r*.37)
  }
@@ -74,6 +77,10 @@ function rebuildFleet(){
  for(let [g,z] of [[cessna,.06],[cessna,.8],[jet,-5.1],[floats,.12],[stunt,.12],[sst,-4.47]]){
   for(let child of g.children)if(child.geometry?.type==='SphereGeometry'&&child.position.x===0&&child.position.z===z&&child.position.y>0)child.visible=false
  }
+ // Nose oleo, fork and front torque link.
+ rod(cessna,steel,V(0,-.382,-2.08),V(0,-1.224,-2.15),.056)
+ rod(cessna,carbon,V(0,-.49,-2.085),V(0,-.894,-2.124),.086)
+ for(let side of sides)rod(cessna,steel,V(0,-1.193,-2.147),V(.114*side,-1.43,-2.15),.024)
  cabin(cessna,.728,.195,.905,-.89,.88)
  cabin(floats,.63,.19,.995,-.85,.95)
  cabin(jet,.858,.37,.851,-5.27,-4.32)
@@ -102,6 +109,7 @@ function rebuildFleet(){
   if(i===6){
    shell(g,c,[[-5.65,.14,.22,-.21],[-5.39,.425,.405,-.12],[-4.32,.57,.66,-.015],[-3.13,.61,.71,0],[-1.2,.61,.68,0],[1,.52,.59,.02],[3.3,.36,.4,.36],[5.42,.105,.177,.48]],.77)
    cockpit(g,0,.516,-3.29,.49,.611,1.26)
+   for(let k=0;k<8;k++)rod(g,carbon,V(-.522,.142,-4.49+k*.054),V(-.57,-.16,-4.39+k*.054),.014)
    oval(g,c,0,.592,-1.85,.465,.339,1.32)
    for(let s of sides){
     wing(g,c,0,s*3,-.17,-.16,2.26,2.05,0,.174).position.y=-.31
@@ -217,6 +225,33 @@ function rebuildFleet(){
    rod(wheels,steel,V(i===6?x:.39*x,-.162,z),V(x,y,z),.064)
    cyl(wheels,dark,x,y,z,r,r,.196).rotation.z=PI/2;cyl(wheels,steel,x,y,z,r*.45,r*.45,.208).rotation.z=PI/2
   }
+ }
+ // Use the same vertex stations for paint breaks, maintenance panels and fasteners.
+ for(let body of fleetModels.slice(6)){
+  let seams=[],caps=[]
+  body.traverse(o=>{
+   if(o.geometry?.type!=='BufferGeometry'||!o.geometry.index)return
+   let a=o.geometry.attributes.position,n=o.geometry.attributes.normal
+   let wing=a.count===2112,stride=wing?64:80
+   if(a.count%stride||!n)return
+   let rows=a.count/stride
+   let pt=(j,k)=>{
+    let i=j*stride+k%stride
+    let v=V().fromBufferAttribute(a,i).addScaledVector(V().fromBufferAttribute(n,i),.005)
+    for(let obj=o;obj!==body;obj=obj.parent){obj.updateMatrix();v.applyMatrix4(obj.matrix)}
+    return v
+   }
+   for(let j=1;j<rows-1;j++){
+    if(wing&&![5,13,20,26,30].includes(j))continue
+    for(let k=0;k<stride;k+=2){
+     seams.push(pt(j,k),pt(j,k+2))
+     if(k%8===0)caps.push(pt(j,k))
+    }
+   }
+   for(let k of wing?[8,32,56]:[9,30,46,68])for(let j=0;j<rows-1;j++)seams.push(pt(j,k),pt(j+1,k))
+  })
+  body.add(new T.LineSegments(new T.BufferGeometry().setFromPoints(seams),new T.LineBasicMaterial({color:0x080f14,transparent:true,opacity:.27,depthWrite:false})))
+  body.add(new T.Points(new T.BufferGeometry().setFromPoints(caps),new T.PointsMaterial({color:0xe0e5e0,size:.013,transparent:true,opacity:.34,depthWrite:false})))
  }
  // Fit opaque end ribs on the open airfoil ends. Follow the animated tips.
  for(let g of fleetModels)g.traverse(m=>{
