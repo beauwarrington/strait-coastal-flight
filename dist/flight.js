@@ -9,7 +9,7 @@ function message(s){$('note').innerText=s;clearTimeout(notifyTimer);notifyTimer=
 function environment(){resetStorm();U.storm.value=+(weather===4);windNow=wind;
 let a=(time-6)*PI/12,b=clamp(sin(a)*3+.25),d=clamp(1.2-sin(a)*2)*b,c=[.17,.81,.67,.97,1][weather],f=.00012+(100-visibility)*.000006+[0,.00014,.0015,.00055,.00085][weather]
 U.base.value=cloudBase/3.281;U.windSpeed.value=wind;U.sun.value.set(-cos(a)*.66,sin(a),-.8).normalize();U.day.value=b*(1-c*.32);U.dusk.value=d;U.cloud.value=c;U.fog.value=f
-light.position.copy(U.sun.value).multiplyScalar(100);light.color.setRGB(1,.94-.42*d,.86-.57*d);light.intensity=b*2.35*(1-c*.8);hemi.intensity=.32+1.66*b*(1-.42*c)
+light.position.copy(U.sun.value).multiplyScalar(100);light.color.setRGB(1,.94-.42*d,.86-.57*d);light.intensity=b*2.83*(1-c*.8);hemi.intensity=.36+1.27*b*(1-.42*c)
 scene.fog.color.setRGB(.02+.58*b,.035+.7*b-.25*d,.07+.76*b-.5*d);scene.fog.density=f*.73
 rain.visible=weather>=3
 $('weather').innerHTML=(weather?path('M7 19a5 5 0 0 1-1-10 6 6 0 0 1 12 1 4.5 4.5 0 0 1 0 9Z'):sunIcon)+'<span>'+conditions[weather]+'　'+clock()+'</span>'}
@@ -36,7 +36,7 @@ $('sound').onclick=()=>{readyAudio();if(audio)audio.resume();muted=!muted;if(mut
 onkeydown=e=>{if(wildKeys(e)||atHome||finished)return;if(e.code==='KeyP'||photo&&e.code==='Escape'){if(!e.repeat)toggleScenic();return}if(photo)return;if(e.code==='KeyM'||mapActive&&['Escape','Space'].includes(e.code)){e.preventDefault();if(!e.repeat)openChart();return}if(mapActive)return;if(mission&&e.code==='KeyL')return;if(e.target.tagName==='INPUT'&&panel.contains(e.target))return;let k=e.code;if(k==='KeyX'&&!e.repeat&&chosenPlane===4)showSmoke(!smoking);if(k==='KeyG'&&!e.repeat)toggleGear();if(k==='KeyH'&&!e.repeat)switchHook();if(k==='KeyT'&&!e.repeat)requestTower();if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ControlLeft','ShiftLeft'].includes(k))e.preventDefault();if(!e.repeat){if(k==='BracketLeft')adjustFlaps(-1);if(k==='BracketRight')adjustFlaps(1);if(k==='Comma')adjustTrim(-1);if(k==='Period')adjustTrim(1);if(k==='Space')toggle();if(k==='KeyC')camera();if(k==='KeyF'&&view===1)focusDials();if(k==='KeyR')dispatch(mission);if(k==='KeyL')finalApproach();if(k==='Escape'&&playing)pause(true)}keys[k]=1}
 onkeyup=e=>keys[e.code]=0;onblur=()=>{if(playing)pause(true);brakeHeld=false;pedal=0}
 stick.onpointerdown=e=>{stick.setPointerCapture(e.pointerId);stick.onpointermove(e)}
-stick.onpointermove=e=>{if(!stick.hasPointerCapture(e.pointerId))return;let r=stick.getBoundingClientRect();sx=clamp((e.clientX-r.x-57)/40,-1,1);sy=clamp((e.clientY-r.y-57)/40,-1,1);stick.firstChild.style.transform='translate('+sx*34+'px,'+sy*34+'px)'}
+stick.onpointermove=e=>{if(!stick.hasPointerCapture(e.pointerId))return;let r=stick.getBoundingClientRect();sx=clamp((e.clientX-r.x-r.width/2)/(r.width*.39),-1,1);sy=clamp((e.clientY-r.y-r.height/2)/(r.height*.39),-1,1);stick.firstChild.style.transform='translate('+sx*34+'px,'+sy*34+'px)'}
 stick.onlostpointercapture=()=>{sx=sy=0;stick.firstChild.style.transform=''}
 power.oninput=()=>{practice=false;throttle=power.value/100}
 let surface=renderer.domElement
@@ -50,6 +50,7 @@ let flapStep=0,flaps=0,trimDeg=0,pedal=0,slip=0,gamma=0,rollRate=0,pitchRate=0,t
 const rad=PI/180
 let yawRate=0,loadG=1,aoa=0
 function configureFlight(){
+ cameraPrimed=false;lastBuffet=-20;
  yawRate=aoa=0;loadG=1;arrivalSent=trafficSent=false;towerLast=-100
  document.body.classList.remove('crashReplay')
 
@@ -89,6 +90,7 @@ function physics(dt){
  let yaw=clamp(k('KeyE')-k('KeyQ')+pedal,-1,1)
  let powerInput=k('ShiftLeft','Equal')-k('ControlLeft','Minus')
  throttle=clamp(throttle+dt*.29*powerInput);power.value=100*throttle
+ if(dynamicFlight()){roll=curveStick(roll);up=curveStick(up);yaw=curveStick(yaw)}
  if(onRoll){groundRun(dt,up,clamp(yaw+roll,-1,1));return}
  gearStep(dt)
  if(mission===5){navalStep(dt,roll,up,yaw);return}
@@ -100,7 +102,7 @@ function physics(dt){
   let dist=pos.z+500
   vertical=dist>105?-(pos.y-deck-clearance())*spd/dist:-(fast?1.93:1.13)
   gamma=Math.asin(vertical/spd);pitch=dist>105?gamma+.054:.065
- }else{
+ }else if(dynamicFlight()){wingDynamics(dt,roll,up,yaw,cruise)}else{
   let initialPath=gamma,initialSpeed=spd
   let knots=spd*1.944
   while(flapStep&&knots>(fast?[0,190,160,145]:[0,110,85,85])[flapStep]+6){
@@ -189,7 +191,14 @@ function physics(dt){
  if(!sonic&&Math.max(abs(pos.x),abs(pos.z))>5600){if(mission){finishMission(false,"Left the mission area");return}reset();message('Edge of flight area · Back at the coast')}
 }
 let ticks=Array.from({length:31},(_,i)=>{let e=document.createElement(i%3?'i':'span');$('tape').append(e);return e})
-function hud(){objective();$('loads').textContent=caught?deckG.toFixed(1)+' G BRAKE':playing&&!landed?loadG.toFixed(1)+' G  ·  α '+aoa.toFixed(1)+'°':'';readControls();let h=(heading*180/PI%360+360)%360;$('hdg').innerText=('00'+(Math.round(h)%360)).slice(-3)+'°'
+function hud(){
+ let ref=vFinal[chosenPlane],agl=plane.position.y-Math.max(0,height(plane.position.x,plane.position.z))-clearance()
+ let caution=stalled?'STALL · LOWER NOSE':!onRoll&&!landed&&spd<ref*.81&&chosenPlane!==8?'LOW AIRSPEED':''
+ let final=abs(plane.position.x)<105&&abs(plane.position.z+1050)<2150&&abs(sin(heading))<.36&&agl<100&&vertical<0&&!landed
+ $('energy').textContent=caution||(final?(agl<5?'FLARE':'FINAL · '+Math.round(ref*1.944)+' KT  /  '+Math.round(agl*3.281)+' FT AGL'):'')
+ let bars=document.querySelectorAll('.bar > div')
+ ;[spd/(2*ref),plane.position.y/(sonic?12000:1200),abs(vertical)/12,throttle].forEach((v,i)=>bars[i]?.style.setProperty('--fill',clamp(v).toFixed(2)))
+ objective();$('loads').textContent=caught?deckG.toFixed(1)+' G BRAKE':playing&&!landed?loadG.toFixed(1)+' G  ·  α '+aoa.toFixed(1)+'°':'';readControls();let h=(heading*180/PI%360+360)%360;$('hdg').innerText=('00'+(Math.round(h)%360)).slice(-3)+'°'
 ticks.forEach((e,i)=>{let v=floor(h/15)*15+(i-15)*5;e.style.left='calc(50% + '+(v-h)*3.55+'px)';if(i%3===0)e.innerText=['N','E','S','W'][((v+360)%360)/90]??(v+360)%360})
 $('speed').innerText=Math.round(spd*1.944);$('alt').innerText=Math.round(plane.position.y*3.281).toLocaleString('en-US');$('vs').innerText=Math.round(vertical*19.685)*10;$('th').innerText=Math.round(throttle*100)}
 $('landing').onclick=finalApproach
@@ -227,7 +236,7 @@ let scale=(sonic?1.55:fast?1.44:1)*Math.max(1,1.44/cam.aspect)*(view===2?2:1),an
 cam.position.copy(plane.position)
 if(view===1){cam.rotation.set(pitch-.136,-heading,-bank,'YXZ')}
 else{cam.position.addScaledVector(V(-sin(angle)*cos(elev),sin(elev),cos(angle)*cos(elev)),scale*16.6);cam.rotation.set(-elev+.112,-angle,-bank*.18,'YXZ')}
-cabinCamera(now,dt);deckShake();groundShake();
+cabinCamera(now,dt);flightLens(dt);deckShake();groundShake();
 if(atHome)previewCamera();wildFrame(dt,seconds);trackShadow();sceneryStep(dt);navigation(dt)
 if(crash&&!replaying)burn(dt);sky.position.copy(cam.position);water.position.x=cam.position.x;water.position.z=cam.position.z;beam.rotation.y=seconds*.88;U.tm.value=seconds
 rain.visible=weather>=3&&cam.position.y<U.base.value+275;if(rain.visible){rain.position.copy(cam.position);rain.rotation.z=weather===4?-.52:0;let a=rainGeo.attributes.position;for(let i=0;i<a.count;i+=2){let y=a.getY(i)-dt*(weather===4?54:34);if(y< -35)y+=70;a.setY(i,y);a.setY(i+1,y+.86)}a.needsUpdate=true}
@@ -235,6 +244,6 @@ let q=cam.position,high=clamp((q.y-U.base.value)/(225+U.cloud.value*160))
 let density=clamp((.09+U.cloud.value*.40)*sin(PI*high))
 scene.fog.density=U.fog.value*.73+.007*density
 if(now-prev>120){hud();prev=now}effects(seconds,dt);renderClouds();glazingStep(dt);renderer.render(scene,cam);if(atHome)$('boot').classList.add('ready');requestAnimationFrame(frame)}
-setupWild();audioIcon();setupDispatch();setupRelease();hud();requestAnimationFrame(frame)
+setupWild();selectFeel();audioIcon();setupDispatch();setupRelease();hud();requestAnimationFrame(frame)
 
 $('com').onclick=requestTower;addEventListener('resize',()=>menuRendered=false)

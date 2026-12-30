@@ -39,34 +39,40 @@ for(let [i,pt] of [[382,338],[430,286],[360,205],[682,-527],[593,-630],[702,-748
  }
  g.rotation.y=i*1.1;regatta.push(g);veilObjects(g)
 }
-// Distant painted ridges break up the horizon around the inland sound.
-const rangeMesh=new T.PlaneGeometry(1,1,360,12)
-{
- let pos=rangeMesh.attributes.position,uv=rangeMesh.attributes.uv
+// Three staggered ridgelines with separate valleys, sunlit spurs and open sea between them.
+const distant=group(scene)
+for(let layer=0;layer<3;layer++){
+ const rangeMesh=new T.PlaneGeometry(1,1,640,24)
+ const pos=rangeMesh.attributes.position,uv=rangeMesh.attributes.uv
  for(let i=0;i<pos.count;i++){
-  let u=2*PI*uv.getX(i),v=uv.getY(i),x=cos(u),z=sin(u)
-  let fold=1-abs(2*noise(x*9,z*9)-1)
-  let peak=360+1370*noise(x*4,z*4)+fold*720+220*noise(x*50,z*50)
-  let radius=6750+v*1550+380*noise(x*14+v,z*14)
-  pos.setXYZ(i,x*radius,-130+v*peak+265*v*noise(x*36,z*36+v*5),z*radius)
+  const u=2*PI*uv.getX(i),v=uv.getY(i),x=cos(u),z=sin(u),s=layer*47
+  const n=(k,j=0)=>noise(s+x*k+j,z*k+s*.41)
+  const gap=clamp((n(2.6,8)+.13*layer-.335)*2.4)
+  const peak=gap*(175+230*layer+880*n(6)+460*n(17)+203*n(45)+72*n(135))
+  const crest=1-abs(2*noise(s+x*21+v*1.6,z*21+v*.75)-1)
+  const radius=5900+layer*2400+v*2030+510*n(6,18)+240*n(17,2)
+  pos.setXYZ(i,x*radius,-125+peak*v**1.35+gap*v*crest*255,z*radius)
  }
  rangeMesh.computeVertexNormals()
-}
-const distant=shader(rangeMesh,'norm=normal;',`varying vec3 norm;
+ shader(rangeMesh,'norm=normal;',`varying vec3 norm;
 void main(){
-vec3 d=p-cameraPosition;
-float field=fb(p.xz*.007+p.y*.003);
-float snow=smoothstep(1220.,1770.,p.y+field*485.);
-float sunSide=.34+.54*abs(dot(normalize(norm),sun));
-vec3 peak=mix(vec3(.12,.245,.314),vec3(.92,.947,.995),snow)*sunSide*lightColor();
-float distanceHaze=.39+.57*smoothstep(3100.,14600.,length(d));
-vec3 color=mix(peak*(day+.05),horizon(),max(distanceHaze,1.-exp(-fog*length(d)*.45)));
-gl_FragColor=vec4(clouds(color,d),1.);
-}`)
+ vec3 d=p-cameraPosition;
+ float grain=fb(p.xz*.009+p.y*.003);
+ float snow=smoothstep(930.,1290.,p.y+grain*410.+norm.y*160.);
+ float side=.37+.61*max(0.,dot(normalize(norm)*sign(norm.y+.00001),sun));
+ vec3 stone=mix(vec3(.119,.24,.32),vec3(.96,.97,1.),snow)*(.76+grain*.42);
+ vec3 cold=mix(vec3(.062,.095,.17),vec3(.52,.683,.836),day);
+ vec3 shadeColor=stone*(.09+day*side)*lightColor();
+ float mist=clamp(.15+length(d)*.000055+.3*exp(-max(p.y,0.)*.003),.18,.985);
+ vec3 air=mix(cold,horizon(),.29+.68*exp(-max(p.y,0.)*.002));
+ vec3 color=mix(shadeColor,air,max(mist,1.-exp(-length(d)*fog*.49)));
+ gl_FragColor=vec4(clouds(color,d),1.);
+}`,distant)
+}
 function sceneryStep(dt){
  let now=U.tm.value
  birds(now)
  regatta.forEach((g,i)=>{g.position.y=.37+.19*sin(now*1.34+i);g.rotation.z=.086*sin(now*.91+i*.63);g.rotation.x=.036*cos(now*1.14+i)})
- distant.position.set(plane.position.x,Math.min(plane.position.y*.3,900)-clamp((plane.position.y-2100)/2400)*2800,plane.position.z)
+ distant.position.set(plane.position.x,-clamp((plane.position.y-1800)/2650)*3000,plane.position.z)
  distant.visible=plane.position.y<4500
 }

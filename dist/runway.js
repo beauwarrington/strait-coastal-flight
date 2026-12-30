@@ -118,12 +118,12 @@ if(shoulder&&y<=ground+base+.035&&vertical<=(chosenPlane===8?0:.3)){
  }
  if(sink>4.6||gearPos<.98&&retractable())damage(15);landingData={sink,x,z,angle:Math.acos(clamp(cos(heading),-1,1))*180/PI,knots:spd*1.944}
  runwayDir=track;runwayEnd=track>0?36:18;touchTime=t
- rollHeading=Math.atan2(sin(heading)*track,cos(heading)*track)
+ brakePressure=0;rollHeading=Math.atan2(sin(heading)*track,cos(heading)*track)
  rollPitch=pitch;rollBank=bank;settleSpeed=sink;sideSpeed=lateral
  belly=retractable()&&gearPos<.985;rough=!strip
  bounceSpeed=belly?0:Math.max(0,sink-2.5)*.54;bounceHeight=0
  landed=true;practice=false;plane.position.y=ground+base;vertical=throttle=0;power.value=0;radioFeet=0
- cueText((belly?'GEAR-UP SLIDE':rough?'GRASS SHOULDER':sink>3.8?'FIRM TOUCHDOWN':'TOUCHDOWN')+'  ·  RWY '+runwayEnd,2300)
+ cueText((dynamicFlight()&&feel==='manual'&&!belly?'HOLD B TO BRAKE · POWER FOR TOUCH AND GO':belly?'GEAR-UP SLIDE':rough?'GRASS SHOULDER':sink>3.8?'FIRM TOUCHDOWN':'TOUCHDOWN')+'  ·  RWY '+runwayEnd,2300)
  tone(110,37,.43,.1+.033*sink);tone(1030,289,.24,.064,.028,'triangle');return true
 }
 if(onWater&&y<=1.82&&gearPos<.16&&spd<=51&&sink<5.7&&abs(bank)<.26&&pitch>-.16&&pitch<.34){
@@ -149,6 +149,7 @@ if(!severity){if(t-lastSpoken>.42){announce(String(level));lastSpoken=t}}
 previousRA=ra
 if(!danger&&spd<(fast?54:25)&&t>nextChime){tone(650,620,.48,.08);nextChime=t+2}
 return false}
+let brakePressure=0
 function rollout(dt){
  let pos=plane.position,age=t-touchTime
  let distance=(pos.z+1050)*runwayDir+720
@@ -157,16 +158,29 @@ function rollout(dt){
   if(bounceHeight<=0){bounceHeight=bounceSpeed=0;tone(92,42,.22,.11)}
  }
  let braking=belly?5.8:rough?3.8:clamp(spd*spd/Math.max(5,2*(distance-55)),fast?2.8:1.72,5.7)
- if(brakeHeld||keys.KeyB)braking=6.3
+ let manualStop=dynamicFlight()&&feel==='manual'
+ if(dynamicFlight()){
+  let grip=weather>=3?.76:1
+  brakePressure=spring(brakePressure,brakeHeld||keys.KeyB?1:0,6,dt)
+  if(manualStop&&!rough&&!belly)braking=.28
+  braking=mix(braking,6.4*grip,brakePressure)
+  if(manualStop&&!mission&&!rough&&!belly&&spd>4){
+   throttle=clamp(throttle+dt*.56*((keys.ShiftLeft||keys.Equal||0)-(keys.ControlLeft||keys.Minus||0)))
+   if(throttle>.58&&age>.6){
+    landed=false;onRoll=true;rollSign=runwayDir;rotateCall=false;pitch=bank=gamma=0
+    brakePressure=0;gearCmd=retractable();gearAuto=true;message('Touch and go · Rotate at '+Math.round(vRotate[chosenPlane]*1.944)+' kt');return
+   }
+  }
+ }else if(brakeHeld||keys.KeyB)braking=6.3
  let contact=bounceHeight>.01?0:clamp(age*1.8)
  spd=Math.max(0,spd-dt*(braking*contact+.00022*spd*spd+.12))
  thrust*=exp(-dt*2.2)
  let steer=clamp((keys.KeyE||keys.ArrowRight||keys.KeyD||0)-(keys.KeyQ||keys.ArrowLeft||keys.KeyA||0)+pedal+sx,-1,1)
- sideSpeed=mix(sideSpeed,steer*Math.min(4,spd*.34),1-exp(-dt*contact*4.4))
+ sideSpeed=mix(sideSpeed,runwayDir*steer*Math.min(4,spd*.34),1-exp(-dt*contact*(weather>=3?2.65:4.4)))
  pos.x+=sideSpeed*dt;pos.z-=runwayDir*dt*spd
  let settle=exp(-age*3.8)
- heading=(runwayDir>0?0:PI)+rollHeading*settle+runwayDir*steer*.065
- pitch=rollPitch*exp(-Math.max(0,age-.35)*2.8);bank=rollBank*settle
+ heading=(runwayDir>0?0:PI)+rollHeading*settle+steer*.065
+ pitch=rollPitch*exp(-Math.max(0,age-.35)*2.8)-.019*brakePressure*clamp(spd/7);bank=rollBank*settle
  rough=abs(pos.x)>27||distance<0
  pos.y=deck+clearance()+bounceHeight-(belly?.98*(1-settle):0)-Math.min(.22,.043*settleSpeed)*sin(age*14)*settle
  loadG=1+settleSpeed*.3*settle;aoa=0

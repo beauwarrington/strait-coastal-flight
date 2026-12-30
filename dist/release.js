@@ -1,7 +1,7 @@
 const landmarks=[
  ['North Haven',0,-1050],['Beacon Point',247,200],['East Inlet',779,-665],['Kestrel Pass',-3200,180],['The Needles',1650,1660],['Crescent Bay',-518,513],['High Sound',3450,-380]
 ]
-const profiles=[[17.03,0,6,5,89,1470],[12.8,0,3,2,99,1840],[6.98,1,9,10,79,1570],[18.34,0,5,4,83,1260],[16.4,4,34,80,53,745],[23,0,2,0,99,2900],[15,1,10,15,89,1240]]
+const profiles=[[16.78,0,4,4,94,2330],[12.8,0,3,2,99,1840],[6.98,1,9,10,79,1570],[18.34,0,5,4,83,1260],[16.4,4,34,80,53,745],[23,0,2,0,99,2900],[15,1,10,15,89,1240]]
 let photo=false,mapActive=false,reopen=false,destination=-1,selectedQuality='auto',book={miles:0,landings:0,visited:[]},nextStore=0
 function saveBook(){
  try{localStorage.setItem('strait.journal',JSON.stringify(book))}catch{}
@@ -112,7 +112,7 @@ function setupRelease(){
  $('qualityMode').value=localStorage.getItem('strait.graphics')||'auto'
  }catch{}
  function qualityChange(){
-  selectedQuality=$('qualityMode').value;quality=selectedQuality==='fine'?.96:selectedQuality==='lite'?.45:.72
+  selectedQuality=$('qualityMode').value;quality=selectedQuality==='fine'?1.1:selectedQuality==='lite'?.49:.83
   try{localStorage.setItem('strait.graphics',selectedQuality)}catch{}
   resize();menuRendered=false
  }

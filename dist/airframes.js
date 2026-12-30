@@ -30,7 +30,7 @@ uniform float skyTime,amberSky,skyBase,skyCloud,skinKind;
   scenery=mix(scenery,mix(vec3(.025,.106,.072),vec3(.49,.57,.61),smoothstep(60.,700.,alt)),silhouette);
  }
  float spec=max(0.,dot(R,solar));
- float gloss=skinKind>1.5?.61:skinKind>.5?.37:.105;
+ float gloss=skinKind>1.5?.61:skinKind>.5?.41:.137;
  vec3 basePaint=outgoingLight;
  outgoingLight=mix(basePaint,scenery*(.06+skyTime),min(.93,gloss+(.62-.58*gloss)*fresnel));
  outgoingLight+=warmth*skyTime*(.12+.84*gloss)*(.68*pow(spec,41.)+4.7*pow(spec,560.))*(1.-skyCloud*.79);
@@ -106,6 +106,35 @@ for(let spin of spinners)mesh(spin,new T.CircleGeometry(1.13,48),rotorBlur,0,0,0
 // Soft footprint beneath the wheels, becoming more diffuse as the plane climbs.
 let footprint=new T.Mesh(new T.PlaneGeometry(1,1).rotateX(-PI/2),new T.MeshBasicMaterial({map:glowMap,transparent:true,color:0x02070e,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-3}))
 scene.add(footprint)
+// Project individual aircraft parts along the solar vector. Refresh only near a surface.
+let castCanvas=document.createElement('canvas')
+castCanvas.width=castCanvas.height=256
+let castTexture=new T.CanvasTexture(castCanvas),castTime=-1,castModel=-1,castSpan=32
+function paintCast(){
+ let ink=castCanvas.getContext('2d')
+ ink.clearRect(0,0,256,256);ink.fillStyle='#fff'
+ const sun=U.sun.value,pt=V(),sx=sun.x/Math.max(.32,sun.y),sz=sun.z/Math.max(.32,sun.y)
+ const size=256/castSpan
+ plane.updateMatrixWorld(true)
+ let cross=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0])
+ fleetModels[chosenPlane].traverseVisible(m=>{
+  if(!m.isMesh||m.material.transparent)return
+  let v=m.geometry.attributes.position,pts=[],skip=Math.max(1,floor(v.count/94))
+  for(let k=0;k<v.count;k+=skip){
+   pt.fromBufferAttribute(v,k).applyMatrix4(m.matrixWorld).sub(plane.position)
+   pts.push([128+(pt.x-pt.y*sx)*size,128+(pt.z-pt.y*sz)*size])
+  }
+  pts.sort((a,b)=>a[0]-b[0]||a[1]-b[1])
+  const hull=[]
+  for(let j=0;j<2;j++){
+   let cut=hull.length
+   for(let p of pts){while(hull.length>cut+1&&cross(hull.at(-2),hull.at(-1),p)<=0)hull.pop();hull.push(p)}
+   hull.pop();pts.reverse()
+  }
+  ink.beginPath();for(let p of hull)ink.lineTo(...p);ink.closePath();ink.fill()
+ })
+ castTexture.needsUpdate=true
+}
 function trackShadow(){
  const p=plane.position,overStrip=abs(p.x)<27&&abs(p.z+1050)<720
  let surface=overStrip?deck:Math.max(0,height(p.x,p.z))
@@ -113,9 +142,18 @@ function trackShadow(){
  let h=Math.max(0,p.y-surface)
  footprint.visible=!crash&&h<68&&U.day.value>.005
  if(!footprint.visible)return
- let drift=Math.min(h*.64,15)
+ let accurate=h<27&&selectedQuality!=='lite'
+ if(accurate&&(castModel!==chosenPlane||t<castTime||t-castTime>.12)){
+  castTime=t;castModel=chosenPlane;paintCast()
+ }
+ footprint.material.map=accurate?castTexture:glowMap
+ let drift=Math.min(h/Math.max(.32,U.sun.value.y),56)
  footprint.position.set(p.x-U.sun.value.x*drift,surface+.12,p.z-U.sun.value.z*drift)
  footprint.material.opacity=.73*exp(-h/23)*U.day.value
  footprint.scale.set(13+(fast?7:0)+h*.38,1,10+(fast?8:0)+h*.46)
  footprint.rotation.y=-heading
+ if(accurate){
+  footprint.scale.set(castSpan,1,castSpan);footprint.rotation.y=0
+  footprint.material.opacity=.54*exp(-h/19)*U.day.value
+ }
 }

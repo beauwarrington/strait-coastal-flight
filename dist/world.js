@@ -1,15 +1,15 @@
 const T=THREE,V=(...a)=>new T.Vector3(...a),scene=new T.Scene,cam=new T.PerspectiveCamera(53,1,.15,26000),renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'})
 document.body.prepend(renderer.domElement)
 let quality=.74,elapsedBudget=0,sampleCount=0
-function resize(){cam.aspect=innerWidth/innerHeight;cam.fov=cam.aspect<1?69:53;cam.updateProjectionMatrix();renderer.setPixelRatio(Math.min(3,Math.max(1.45,devicePixelRatio*1.22),Math.sqrt(8294400/(innerWidth*innerHeight)))*quality);renderer.setSize(innerWidth,innerHeight)}
+function resize(){cam.aspect=innerWidth/innerHeight;cam.fov=cam.aspect<1?69:53;cam.updateProjectionMatrix();renderer.setPixelRatio(Math.min(3,Math.max(1.55,devicePixelRatio*1.15),Math.sqrt(8294400/(innerWidth*innerHeight)))*quality);renderer.setSize(innerWidth,innerHeight)}
 onresize=resize;resize()
 function adaptQuality(ms){
 if(document.hidden||ms<=0)return
 elapsedBudget+=Math.min(ms,150);sampleCount++
-if(ms>180&&sampleCount>1){quality=Math.max(.38,quality*.76);sampleCount=elapsedBudget=0;resize();return}
+if(ms>180&&sampleCount>1){quality=Math.max(.47,quality*.76);sampleCount=elapsedBudget=0;resize();return}
 if(sampleCount<12||elapsedBudget<850)return
 let avg=elapsedBudget/sampleCount,old=quality
-if(avg>43)quality=Math.max(.38,quality-.08)
+if(avg>43)quality=Math.max(.47,quality-.08)
 else if(avg<24&&sampleCount>35)quality=Math.min(1,quality+.055)
 sampleCount=elapsedBudget=0
 if(old!==quality)resize()
@@ -55,16 +55,16 @@ function flowValue(x,z){
 function height(x,z){if(Math.max(abs(x),abs(z))>5800)return -160;
 let n=noise(x/640,z/640),f=noise(x/214,z/214)*.52+noise(x/81,z/81)*.26+noise(x/32,z/32)*.14+noise(x/14,z/14)*.08
 let dist=Math.max(-x-760+sin(z*.003)*235-z*.08,-z-2050+420*cos(x*.003)-x*.37, z-3650-355*sin(x*.003))
-let h=Math.min(1.2,(dist+(n-.5)*800+(f-.5)*410)/900)*(132+n*425+f*260)-90
+let h=Math.min(1.14,(dist+(n-.5)*800+(f-.5)*410)/900)*(132+n*425+f*260)-90
 if(z< -1250)h=mix(h,Math.min(h,12+Math.pow(abs(x-295-430*sin(z*.003)+120*(n-.5))/920,1.8)*540+f*54),clamp((-z-1250)/600))
 if(x< -1350)h=mix(h,Math.min(h,24+Math.pow(abs(z-280-480*sin(x*.003))/750,1.8)*470+f*62),clamp((-x-1350)/650))
-for(let i=0;i<islands.length;i++){let [a,b,w,l,m]=islands[i],dx=(x-a)/w,dz=(z-b)/l;if(abs(dx)<1.7&&abs(dz)<1.7)h=Math.max(h,m*(.83-Math.pow(dx*dx+dz*dz,.72)+.85*(f-.43)))}
+for(let i=0;i<islands.length;i++){let [a,b,w,l,m]=islands[i],dx=(x-a)/w,dz=(z-b)/l;if(abs(dx)<1.7&&abs(dz)<1.7)h=Math.max(h,m*(.83-Math.pow(dx*dx+dz*dz,.72)+.54*(f-.43)))}
 // Domain-warped ridges and incised gullies, tapering toward the airfield.
 if(h>-25){
  let u=x+156*(n-.5),v=z+144*(f-.5)
  let ridge=1-abs(noise(u/295,v/160)*2-1),ridge2=1-abs(noise((u+v)/98,v/81)*2-1)
  let alpine=clamp((h-16)/190)
- h+=alpine*(148*(ridge**2-.34)+63*(ridge2**2-.41)+23*(noise(u/35,v/26)-.5))
+ h+=alpine*(86*(ridge**1.55-.39)+27*(ridge2**1.7-.41)+9*(noise(u/35,v/26)-.5))
  h+=clamp((h+25)/34)*(1-alpine)*12*(noise(u/42,v/37)-.5)
 }
 if(abs(x)<310&&abs(z+1050)<950){let edge=Math.max((abs(x)-69)/145,(abs(z+1050)-763)/129);h=mix(6,h,clamp(edge+(f-.5)*.26*clamp(edge*3)))}
@@ -129,9 +129,16 @@ return pow(max(dot(normalize(l),sweep),0.),72.)*exp(-length(l)*.003)*(.09+1.7*(1
 varying vec3 p;
 float n(vec2 q){return texture2D(tex,(q+.5)/256.).r;}
 float fb(vec2 q){return n(q)*.48+n(q*2.07)*.26+n(q*4.13)*.15+n(q*8.4)*.075+n(q*16.8)*.035;}
-vec3 horizon(){return mix(vec3(.108,.17,.274),mix(vec3(.73,.858,.949),vec3(1.,.673,.46),dusk),day);}
-vec3 lightColor(){return mix(vec3(1.),vec3(1.15,.82,.59),dusk);}
-vec3 haze(vec3 c,vec3 ray){float f=1.-exp(-length(ray)*fog);float g=max(0.,dot(normalize(ray),sun));return mix(c,horizon()+vec3(.32,.19,.08)*pow(g,8.)*day,f);}
+vec3 horizon(){return mix(vec3(.108,.17,.274),mix(vec3(.75,.86,.95),vec3(1.,.76,.57),dusk),day);}
+vec3 lightColor(){return mix(vec3(1.),vec3(1.18,.876,.68),dusk);}
+vec3 haze(vec3 c,vec3 ray){
+ float rangeM=length(ray);
+ float scatter=pow(max(0.,dot(normalize(ray),sun)),7.);
+ float thickness=rangeM*fog*(.72+.67*exp(-max(0.,cameraPosition.y+ray.y)/225.));
+ vec3 air=mix(vec3(.045,.091,.16),mix(vec3(.45,.666,.84),vec3(.96,.714,.515),scatter*dusk),day);
+ air=mix(air,horizon(),smoothstep(900.,7400.,rangeM)*.77);
+ air+=vec3(.28,.174,.075)*scatter*day;
+ return mix(c,air,1.-exp(-thickness));}
 vec2 drift(){return airDrift;}
 float weatherMap(vec2 q){return texture2D(vapor,(q-drift())*.000106).r;}
 float cloudShadow(vec3 x){
@@ -219,7 +226,7 @@ vec4 march(vec3 ray){
  float bias=.67*(1.-smoothstep(0.,790.,nearD))*smoothstep(410.,2300.,farD-nearD);
  float transmission=1.;vec3 rgb=vec3(0.);
  float forwardLight=max(0.,dot(d,sun));
- float phase=.32*pow(forwardLight,5.)+.84*pow(forwardLight,32.);
+ float phase=.37*pow(forwardLight,5.)+.84*pow(forwardLight,32.);
  vec3 warm=mix(vec3(1.,.985,.953),vec3(1.17,.77,.49),dusk);
  for(int i=0;i<84;i++){
   if(float(i)>=steps)break;
@@ -233,10 +240,10 @@ vec4 march(vec3 ray){
    float optical=1.-exp(-rho*min(span,135.)*.023);
    float shadow=body(q+sun*32.,h+sun.y*32./deep,dist)*.79
               +body(q+sun*95.,h+sun.y*95./deep,dist)*1.24+(samplesN>45.?body(q+sun*208.,h+sun.y*208./deep,dist)*1.48:0.);
-   float direct=exp(-shadow*1.13);
-   vec3 ambient=mix(vec3(.327,.396,.505),vec3(.737,.803,.89),smoothstep(.02,.93,h));
+   float direct=exp(-shadow*1.38);
+   vec3 ambient=mix(vec3(.254,.341,.462),vec3(.695,.775,.888),smoothstep(.02,.93,h));
    vec3 color=ambient*(.83+.19*exp(-shadow))+
-      warm*(.51*direct+phase*(.21+direct)*(1.04-.68*rho)+.115*(1.-rho)+.065*exp(-shadow*.25));
+      warm*(.62*direct+phase*(.21+direct)*(1.04-.68*rho)+.115*(1.-rho)+.065*exp(-shadow*.25));
    color=mix(color*(.10+.94*day),horizon(),1.-exp(-dist*.000135));
    rgb+=color*optical*transmission;transmission*=1.-optical;
    if(transmission<.012)break;
@@ -284,8 +291,10 @@ let sky=shader(new T.SphereGeometry(18000,32,24),'',`
 void main(){
 vec3 d=normalize(p-cameraPosition);
 float g=max(0.,dot(d,sun)),v=max(0.,d.y);
-vec3 c=mix(horizon(),mix(vec3(.015,.023,.074),vec3(.05,.285,.544),day),1.-exp(-v*4.));
+vec3 c=mix(horizon(),mix(vec3(.015,.023,.074),vec3(.055,.30,.586),day),1.-exp(-v*5.7));
 c+=day*vec3(1.,.74,.45)*(.33*pow(g,7.)+.65*pow(g,130.)+3.4*pow(g,1600.)+.37*pow(g,44.)+smoothstep(.99990,.99996,g));
+c=mix(c,vec3(.265,.48,.698),day*dusk*smoothstep(.055,.37,v)*.57);
+c+=day*vec3(.95,.43,.22)*dusk*pow(g,14.)*.27;
 if(d.y>.003){
 // Sparse ice wisps sit above the cumulus layer.
 vec2 q=mat2(.85,.53,-.53,.85)*d.xz/(v+.085);
@@ -327,7 +336,7 @@ return texture2D(vapor,q*.04+tm*vec2(.006,.012)).r*.7+texture2D(vapor,q*.083-tm*
 }
 void main(){
 vec3 ray=p-cameraPosition,d=normalize(ray);
-float dist=length(ray),depth=max(0.,-ground(p.xz)),shoal=exp(-depth*.042);
+float dist=length(ray),depth=max(0.,-ground(p.xz)),shoal=exp(-depth*.025);
 vec2 q=mat2(.86,.51,-.51,.86)*p.xz*vec2(.072,.22);
 float w=wave(q);
 vec3 sea=swell(p.xz);
@@ -354,9 +363,12 @@ vec3 r=reflect(d,N);
 float sp=max(dot(r,sun),0.),fr=pow(1.-clamp(dot(N,-d),0.,1.),3.7);
 float occ=shade(p);
 float bank=texture2D(vapor,p.xz*.00029).r;
-vec3 deep=mix(vec3(.009,.112,.185),vec3(.009,.286,.35),bank);
-vec3 c=mix(deep,vec3(.085,.704,.642),pow(shoal,.69)*.95)*(.91+.18*w);
-vec3 skyLight=mix(horizon(),vec3(.13,.35,.55),smoothstep(.02,.72,r.y));
+vec3 deep=mix(vec3(.009,.111,.22),vec3(.018,.303,.405),bank);
+vec3 c=mix(deep,vec3(.075,.779,.723),pow(shoal,.78)*.93)*(.91+.18*w);
+float reef=texture2D(vapor,p.xz*.0025+ribbons*.06).r;
+c*=1.+shoal*(reef-.47)*.66;
+c+=vec3(.08,.13,.10)*pow(shoal,2.)*smoothstep(.35,.75,reef);
+vec3 skyLight=mix(mix(vec3(.64,.78,.895),horizon(),.26+.74*pow(max(0.,dot(r,sun)),5.)),vec3(.13,.35,.55),smoothstep(.02,.72,r.y));
 // Project the reflected view ray through moving clouds and the coastal height field.
 vec2 cloudHit=p.xz+r.xz*clamp((base+90.)/max(.035,r.y),0.,7200.);
 float cover=smoothstep(.60-cloud*.30,.81-cloud*.30,weatherMap(cloudHit));
@@ -375,7 +387,7 @@ float along=max(0.,dot(toLamp,r));
 float lampMiss=length(toLamp-r*along);
 skyLight+=vec3(1.,.74,.39)*exp(-lampMiss/6.)*2.4;
 
-c=mix(c,mix(skyLight,reflectedCliff,hills),.085+fr*.86)*(.72+.28*occ);
+c=mix(c,mix(skyLight,reflectedCliff,hills),.073+fr*.77)*(.72+.28*occ);
 c+=vec3(1.,.84,.63)*(.24*pow(sp,20.)+.59*pow(sp,510.)+1.25*pow(sp,3200.))*(1.-cloud)*occ;
 float breaker=texture2D(vapor,p.xz*.026+ribbons*.028+vec2(.012,-.003)*tm).r;
 float lace=smoothstep(.28,.61,breaker+.16*ribbons.x);
@@ -387,7 +399,9 @@ float ridge=sea.x*.65+.19*sin(dot(p.xz,vec2(.067,.66))-tm*2.57+w*3.)+.8*(w-.5)+.
 float cap=smoothstep(.86-.125*strength,1.09-.125*strength,ridge)*smoothstep(.39,.71,froth)*smoothstep(.25,1.3,strength);
 c=mix(c,vec3(.73,.87,.89),clamp(cap*(.52+.82*lace),0.,1.)*(1.-smoothstep(390.,1650.,dist)));
 c*=cloudShadow(p);
-float surf=sin(.56*depth+tm*1.41+w*2.+n(p.xz*.036)*2.);
+float surf=sin(.75*depth+tm*1.32+w*1.24+reef*4.);
+float fringe=smoothstep(.46,.78,froth+.19*breaker+.09*surf)*exp(-depth*.056);
+c+=vec3(.12,.22,.20)*fringe;
 float wake=step(0.,strike.z)*exp(-age*.28)*(ring*1.5+1.15*(1.-smoothstep(age*3.,age*7.+4.,rad)));
 float foam=(.49+smoothstep(.18,.96,surf)*.76)*exp(-depth*.122)+wake;
 c=mix(c,vec3(.82,.95,.975),clamp(foam*smoothstep(.18,.73,froth+.25*w)*(.51+.7*lace),0.,1.));
@@ -401,11 +415,16 @@ const bed=new Uint8Array(512*768)
 for(let z=0;z<768;z++)for(let x=0;x<512;x++)bed[z*512+x]=Math.round(flowValue(x-256,z)*255)
 let melt=new T.DataTexture(bed,512,768,T.RedFormat)
 melt.magFilter=melt.minFilter=T.LinearFilter;melt.needsUpdate=true;U.melt={value:melt}
-const landFrag=`uniform sampler2D melt;varying vec3 norm;uniform vec4 blastLight;
+// Bake canopy coverage into a mipmapped texture, retaining fine contact shadows near the shore.
+const canopySize=2048,canopyBytes=new Uint8Array(canopySize**2)
+const canopyMap=new T.DataTexture(canopyBytes,canopySize,canopySize,T.RedFormat)
+canopyMap.generateMipmaps=true;canopyMap.minFilter=T.LinearMipmapLinearFilter;canopyMap.magFilter=T.LinearFilter
+U.canopy={value:canopyMap}
+const landFrag=`uniform sampler2D canopy,melt;varying vec3 norm;uniform vec4 blastLight;
 void main(){vec3 N=normalize(norm);vec2 q=p.xz+vec2(.4,1.)*p.y;float a=fb(q*.026),b=n(q*.53),h=p.y;
-vec3 grass=mix(vec3(.034,.132,.113),vec3(.53,.625,.294),smoothstep(.27,.8,a));
+vec3 grass=mix(vec3(.044,.157,.117),vec3(.58,.64,.315),smoothstep(.27,.8,a));
 float seams=texture2D(vapor,vec2(q.x*.0031+q.y*.001,h*.0031+q.x*.0016+a*.026)).r;
-vec3 rock=mix(vec3(.17,.175,.19),vec3(.67,.64,.56),.51*a+.23*b+.26*seams);
+vec3 rock=mix(vec3(.169,.196,.214),vec3(.708,.672,.593),.51*a+.23*b+.26*seams);
 vec3 c=mix(rock,grass,smoothstep(.63,.87,N.y+(a-.5)*.39));
 c=mix(c,vec3(.97,.98,1.),smoothstep(605.,795.,h+a*160.+N.y*180.));
 c=mix(vec3(.94,.826,.633),c,smoothstep(1.,6.,h+b*3.));
@@ -444,8 +463,28 @@ if(radius<940.){
  thermal=activeMelt*lava*pulse;
  thermal+=vec3(.62,.086,.012)*pulse*(heat*.59+exp(-abs(radius-75.)*.019)*max(.12,dot(N,normalize(vec3(-local.x,1.,-local.y))))*1.6);
 }
-float diffuse=max(0.,dot(N,sun));
-c*=vec3(.34,.425,.52)+diffuse*lightColor()*1.17*shade(p);
+// Local relief, fractured cliff layers and skylight occlusion in gullies.
+float ridgeStrata=texture2D(vapor,vec2(p.x*.0021+p.z*.0016,h*.017+seams*.13)).r;
+float fissure=smoothstep(.54,.72,ridgeStrata+.09*ledge);
+float rockFace=smoothstep(.26,.66,1.-N.y);
+c*=1.+rockFace*(.35*(ridgeStrata-.5)-.18*fissure);
+float cavities=0.;
+for(int k=0;k<4;k++){
+ vec2 dp=(k==0?vec2(1,0):k==1?vec2(-1,0):k==2?vec2(0,1):vec2(0,-1));
+ cavities+=max(0.,ground(p.xz+dp*48.)-h-12.);
+}
+float ao=.68+.32*exp(-cavities*.017);
+float bump=(strata-.5)*.22*(.3+rockFace);
+vec3 fn=normalize(N+vec3(bump,0.,(grain-.5)*.16));
+float diffuse=max(0.,dot(fn,sun));
+vec3 skylight=mix(vec3(.26,.327,.43),vec3(.51,.603,.685),max(0.,N.y));
+c*=ao*(skylight+diffuse*lightColor()*1.04*shade(p));
+c+=vec3(.014,.029,.041)*(1.-diffuse)*ao;
+vec2 forest=p.xz/11600.+.5;
+float roots=texture2D(canopy,forest).r;
+float canopyShade=texture2D(canopy,forest+sun.xz*.00078/max(.48,sun.y)).r;
+c*=1.-.38*roots-.26*canopyShade;
+c+=vec3(.01,.039,.029)*roots;
 c*=.8+.2*smoothstep(.25,.59,fb(p.xz*.0017+tm*.001));c*=.68+b*.115+n(q*.12)*.27;
 if(h<.9)c=mix(vec3(.84,.96,.97),vec3(.04,.61,.61),smoothstep(.0,1.7,.9-h+b*1.2+sin(h*4.+tm)*.48));
 vec3 firelight=vec3(1.,.365,.059)*blastLight.w*exp(-length(p-blastLight.xyz)*.053);
@@ -513,6 +552,11 @@ if(y<6||y>595||noise(x/170,z/170)+noise(x/42,z/42)*.35<.43+(y/730)**3)continue
 let slope=hypot(surfaceY(g,x+6,z)-surfaceY(g,x-6,z),surfaceY(g,x,z+6)-surfaceY(g,x,z-6))
 if(slope>16)continue
 let h=(7+rand()*14)*(1-.34*clamp(y/640))
+let ck=floor((x/11600+.5)*canopySize)+canopySize*floor((z/11600+.5)*canopySize)
+for(let ix=-1;ix<=1;ix++)for(let iz=-1;iz<=1;iz++){
+ let j=ck+iz*canopySize+ix
+ canopyBytes[j]=Math.min(255,canopyBytes[j]+h*(ix||iz?3:13))
+}
 let key=floor(x/640)+','+floor(z/640)
 if(!woodland.has(key))woodland.set(key,[])
 woodland.get(key).push(x,y-h*.085,z,h,rand(),rand());treeCount++}
@@ -548,9 +592,9 @@ let trees=new T.InstancedMesh(fir,needles,batch.length/6)
 for(let j=0;j<batch.length;j+=6){
 let x=batch[j],y=batch[j+1],z=batch[j+2],h=batch[j+3],r=batch[j+4],b=batch[j+5]
 obj.position.set(x,y,z);obj.scale.set(h*(.43+r*.23),h,h*(.43+r*.23));obj.rotation.y=b*PI;obj.updateMatrix()
-trees.setMatrixAt(j/6,obj.matrix);trees.setColorAt(j/6,new T.Color(.045+r*.128,.132+r*.164,.085+b*.085))}
+trees.setMatrixAt(j/6,obj.matrix);trees.setColorAt(j/6,new T.Color(.034+r*.137,.116+r*.205,.077+b*.085))}
 trees.computeBoundingSphere();scene.add(trees)}
-woodland.clear()
+woodland.clear();canopyMap.needsUpdate=true
 function group(parent,x=0,y=0,z=0){let g=new T.Group;parent.add(g);g.position.set(x,y,z);return g}
 function mesh(g,geo,c,x,y,z){let m=new T.Mesh(geo,c.isMaterial?c:new T.MeshPhongMaterial({color:c,shininess:55}));m.position.set(x,y,z);g.add(m);return m}
 function box(g,c,x,y,z,w,h,l){return mesh(g,new T.BoxGeometry(w,h,l),c,x,y,z)}

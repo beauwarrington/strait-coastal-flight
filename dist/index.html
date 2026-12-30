@@ -84,10 +84,24 @@ body.crashReplay #results{display:none}
 @media(max-width:650px){.naval.active #groundPanel{top:calc(12% + 143px)}#groundPanel button{padding:8px;font-size:10px}}
 @media(min-width:801px) and (pointer:fine){.inside.naval #surfaces{bottom:1.5%;opacity:.48}.inside.naval #surfaces:hover{opacity:1}}
 @media(max-height:540px){#groundPanel{top:calc(4% + 90px)}.naval #task{font-size:10px}}
-</style><link rel="stylesheet" href="release.css?v=11">
-<div id="boot"><em>STRAIT</em><span>Loading North Haven</span><i></i></div><button id="com" title="Contact tower (T)">ATC</button><div id="towerCall"></div><div id="loads"></div><main id="dispatch">
+</style><link rel="stylesheet" href="release.css?v=13">
+<style>
+body.active:not(.inside) .bar{background:linear-gradient(110deg,#031625c7,#0b2737a6);box-shadow:0 5px 26px #00111c28;border:1px solid #d6edff36;border-radius:14px}
+.bar div{position:relative}
+.bar div:after{content:"";position:absolute;left:16%;bottom:-6px;width:calc(68% * var(--fill,0));height:2px;background:#94e1de;box-shadow:0 0 7px #75c5e26b}
+.bar div:last-child:after{background:#ffd07a}
+.bar strong{font-variant-numeric:tabular-nums;letter-spacing:-.04em}
+#surfaces section{border-radius:10px;background:#061c2bb8}
+#energy{display:none;position:absolute;top:calc(4% + 49px);left:50%;transform:translateX(-50%);font:600 11px monospace;letter-spacing:1.2px;color:#ffcf77;text-shadow:0 1px 4px #061722;white-space:nowrap;pointer-events:none}
+.active:not(.inside):not(.mission) #energy:not(:empty){display:block}
+@media(max-width:760px){#energy{top:calc(12% + 46px);font-size:10px}.bar div:after{bottom:-3px}}
+@media(max-height:540px){#energy{top:calc(2% + 46px)}}
+#edition #handling{width:128px}
+@media(max-width:640px){#edition>span{font-size:0}#edition #handling,#edition #qualityMode{width:108px;font-size:11px;padding:6px}#edition>div{gap:4px}#edition #learn{padding:6px;font-size:11px}#edition svg{width:23px}}
+@media(max-width:365px){#edition>span{display:none}}
+</style><div id="energy"></div><div id="boot"><em>STRAIT</em><span>Loading North Haven</span><i></i></div><button id="com" title="Contact tower (T)">ATC</button><div id="towerCall"></div><div id="loads"></div><main id="dispatch">
 <div id="edition"><span><svg viewBox="0 0 48 32"><path fill="currentColor" stroke="none" d="M1 4h45L16 30l5-12H9l-4-6h21l4-3H4Z"/></svg>NORTH HAVEN</span>
-<div><select id="qualityMode" aria-label="Graphics quality"><option value="auto">Auto graphics</option><option value="lite">Performance</option><option value="fine">High detail</option></select><button id="learn">Controls</button></div></div>
+<div><select id="qualityMode" aria-label="Graphics quality"><option value="auto">Auto graphics</option><option value="lite">Performance</option><option value="fine">High detail</option></select><select id="handling" aria-label="Flight controls"><option value="sport">Sport flight</option><option value="manual">Manual flight</option><option value="classic">Classic flight</option></select><button id="learn">Controls</button></div></div>
 <div id="brief">
 <h1>STRAIT</h1><div id="subhead">Wild Horizons</div>
 <nav id="modes" aria-label="Flight mode"><button data-mode="plan" aria-pressed="true">Free flight</button><button data-mode="routes" aria-pressed="false">Missions</button><button data-mode="career" aria-pressed="false">Career</button><button data-mode="log" aria-pressed="false">Logbook</button></nav>
@@ -104,7 +118,7 @@ body.crashReplay #results{display:none}
 </section>
 <section id="career" hidden></section><section id="log" hidden><div id="stats"></div><div id="visits"></div></section>
 <div id="challenge"><button id="scoreRun"><span>Landing Challenge</span><span id="best"></span></button><div id="scores"></div></div></div><div id="showcase"><span id="airType"></span><div><button id="prevPlane" aria-label="Previous aircraft">‹</button><span id="airName"></span><button id="nextPlane" aria-label="Next aircraft">›</button></div></div>
-<dialog id="guide"><button id="dismiss" aria-label="Close controls">×</button><h2>Flight controls</h2>
+<dialog id="guide"><button id="dismiss" aria-label="Close controls">×</button><h2>Flight controls</h2><p><b>Sport</b> balances lift in shallow turns and eases the flare. <b>Manual</b> holds bank when you center the stick. Pull gently in turns to maintain altitude, trim for level flight and lift the nose just before touchdown. Hold B or Brake to stop. In Manual free flight, advance power during rollout to take off again. <b>Classic</b> restores the original controls. Training and special mission assists stay active.</p><p>In Sport and Manual, use short taps for small corrections. If the stall warning sounds, ease the stick forward, level the wings and add power.</p>
 <p>Choose a runway, tap Takeoff power, then pull back when ROTATE appears. Ease off as you climb.</p>
 <p>On touchscreens, drag the left stick to steer and slide the right control for throttle. Drag the scenery to look around.</p>
 <dl><dt>W / S</dt><dd>Nose down / up</dd><dt>A / D</dt><dd>Bank left / right</dd><dt>Q / E</dt><dd>Rudder</dd><dt>Shift / Ctrl</dt><dd>Power up / down</dd><dt>G / B</dt><dd>Gear / hold brake</dd><dt>[ / ]</dt><dd>Retract / extend flaps</dd><dt>C / F</dt><dd>View / focus instruments</dd><dt>M / P</dt><dd>Map / scenic view</dd><dt>H / X</dt><dd>Tailhook / stunt smoke</dd><dt>Space / R</dt><dd>Pause / restart</dd></dl></dialog>
@@ -126,4 +140,4 @@ body.crashReplay #results{display:none}
 <section><button id="yawL" aria-label="Left rudder">‹</button><span><small>Rudder</small><i id="ball"></i></span><button id="yawR" aria-label="Right rudder">›</button></section>
 <section><button id="noseDown" aria-label="Trim down">−</button><span><small>Trim</small><output id="trimVal"></output></span><button id="noseUp" aria-label="Trim up">+</button></section>
 </div><div id="stick"><div></div></div><input id="power" type="range" min="0" max="100"><article id="panel"></article>
-<script src="three.min.js"></script><script src="world.js?v=12"></script><script src="atmosphere.js"></script><script src="audio.js?v=11"></script><script src="callouts.js"></script><script src="runway.js?v=11"></script><script src="impact.js?v=11"></script><script src="cockpit.js?v=11"></script><script src="ops.js?v=11"></script><script src="coast.js?v=11"></script><script src="islands.js?v=11"></script><script src="carrier.js?v=11"></script><script src="field.js?v=11"></script><script src="finish.js?v=11"></script><script src="airframes.js?v=11"></script><script src="scenery.js?v=11"></script><script src="release.js?v=11"></script><script src="wild.js?v=12"></script><script src="flight.js?v=11"></script>
+<script src="three.min.js"></script><script src="world.js?v=13"></script><script src="atmosphere.js"></script><script src="audio.js?v=13"></script><script src="callouts.js"></script><script src="runway.js?v=13"></script><script src="impact.js?v=13"></script><script src="cockpit.js?v=13"></script><script src="ops.js?v=13"></script><script src="coast.js?v=13"></script><script src="islands.js?v=13"></script><script src="carrier.js?v=13"></script><script src="field.js?v=13"></script><script src="finish.js?v=13"></script><script src="airframes.js?v=13"></script><script src="scenery.js?v=13"></script><script src="release.js?v=13"></script><script src="wild.js?v=13"></script><script src="handling.js?v=13"></script><script src="flight.js?v=13"></script>
