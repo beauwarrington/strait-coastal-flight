@@ -35,7 +35,7 @@ function wingDynamics(dt,roll,up,yaw,cruise){
  let density=exp(-Math.max(p.y,0)/9600),q=density*(spd/cruise)**2
  let agl=p.y-Math.max(0,height(p.x,p.z))-clearance(),ref=vFinal[i]
  let onFinal=abs(p.x)<126&&abs(p.z+1050)<2250&&abs(sin(heading))<.42&&spd<ref*1.52&&t-climbTime>12
- let aid=onFinal&&!manual?clamp((100-agl)/31):0
+ let aid=onFinal&&!manual&&(mission||throttle<.8)?clamp((100-agl)/31):0
  let f=flaps/30
  while(flapStep&&spd*1.944>(fast?[0,190,160,145]:[0,110,85,85])[flapStep]+6){flapStep--;message('Flap protection · Retracting')}
  flaps+=clamp(10*flapStep-flaps,-dt*7,dt*7)
@@ -73,7 +73,7 @@ function wingDynamics(dt,roll,up,yaw,cruise){
  loadG=clamp(lift,-2.4,maxG)
  let gearDrag=retractable()?gearPos*(fast?.49*(spd/90)**2:.15*q):0
  dragAccel+=gearDrag+.125*Math.max(0,loadG**2-1)+q*(.09*abs(aileron)+.21*abs(rudder)+(i===3?.32:0))
- let net=drive*powerFactor()-dragAccel-9.81*sin(gamma)
+ let net=speedModel()?excessPower(f,loss):drive*powerFactor()-dragAccel-9.81*sin(gamma)
  let turnCost=clamp(1-cos(bank))
  // In the low-level training course the director offloads sustained back pressure.
  if(mission===16&&!manual){
@@ -87,12 +87,19 @@ function wingDynamics(dt,roll,up,yaw,cruise){
  let desiredRate=elevator*maxPitch*control*(1-.29*f)+gust*1.3+.014*trimDeg
  if(manual){
   // Static pitch stability with a trim reference. Small corrections persist after stick release.
-  let neutral=clamp(trimAoA+.11*(thrust-.68)-.032*f,-.12,.17)
+  let neutral=clamp(trimAoA+.11*(speedModel()?Math.min(0,thrust-.68):thrust-.68)-.032*f,-.12,.17)
   desiredRate+=.162*(neutral-pitch)-.011*trimDeg-.041*pitchRate
- }else desiredRate+=.036*(thrust-.68)-.031*flapStep*.25-.026*turnCost
+ }else desiredRate+=.036*(speedModel()?Math.min(0,thrust-.68):thrust-.68)-.031*flapStep*.25-.026*turnCost
  if(!manual){
-  let balance=trimAoA+.147*(thrust-.68)+.015*trimDeg+.038*clamp(turnCost*3.6)-.023*f
+  let balance=trimAoA+.147*(speedModel()?Math.min(0,thrust-.68):thrust-.68)+.015*trimDeg+.038*clamp(turnCost*3.6)-.023*f
   if(t-climbTime<7)balance=Math.max(balance,.126)
+  if(!mission&&climbTime>=0&&thrust>.79){
+   // Keep a positive departure path in Sport until the pilot takes over.
+   const departure=clamp((t-climbTime-2)/4)*clamp((76-(t-climbTime))/9)*clamp((thrust-.79)/.18)
+   const slope=[.102,.187,.252,.102,.166,.28,.202,.193,0,.23,.154,.254,0,.135][i]
+   let margin=clamp((spd/vRotate[i]-1)/.33)
+   balance+=departure*clamp(trimAoA+slope*(.46+.54*margin)-balance,-.12,.36)
+  }
   desiredRate+=clamp(balance-pitch,-.46,.46)*.79*(1-abs(elevator)*.76)
  }
  let rig=i===5?.096:sonic?.26:fast?.56:.48
@@ -105,7 +112,7 @@ function wingDynamics(dt,roll,up,yaw,cruise){
  pitchRate=ease(pitchRate,desiredRate,response*.85)
  pitch=clamp(pitch+dt*pitchRate,-1.24,1.24)
  gamma=clamp(gamma+dt*pathRate,-1.38,1.38)
- spd=clamp(spd+dt*net,9,sonic?(i===9?3.35:i===5?2.66:2.04)*spd/mach():fast?230:108)
+ spd=advanceSpeed(dt,net)
  if(aid>0&&abs(bank)<.48&&spd>ref*.66){
   let target=mix(glide,glide*.54+.008,flare)
   gamma=ease(gamma-dt*pathRate*.91*aid,target,aid*1.72)
@@ -128,8 +135,8 @@ function flightLens(dt){
  cameraPitch=spring(cameraPitch,.64*pitch+.36*gamma,5.1,dt)
  cameraBank+=Math.atan2(sin(bank-cameraBank),cos(bank-cameraBank))*(1-exp(-dt*5.3))
  let rush=clamp((spd-48)/235),wide=view===2
- let dist=(sonic?22.6:fast?21:16.9)*(wide?2.1:1)*Math.max(1,1.39/cam.aspect)*(1+.09*rush)
- let el=.246+tilt-cameraPitch*.82+.012*rush
+ let dist=(sonic?22.6:fast?21:16.9)*(wide?2.1:1)*Math.max(1,1.39/cam.aspect)*(1-.104*rush+.027*shove)
+ let el=.246+tilt-cameraPitch*.82-.046*rush
  let buffet=(stalled?.008:.00001*turb)*sin(38*t)
  let offset=V(-sin(cameraYaw)*cos(el),sin(el)+buffet,cos(cameraYaw)*cos(el)).multiplyScalar(dist)
  cam.position.copy(plane.position).add(offset)

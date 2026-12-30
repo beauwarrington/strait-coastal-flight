@@ -30,7 +30,7 @@ function dispatch(n,resumeFinal=false){
  if(n===4){plane.position.set(-17,61,615);heading=.045;spd=36;pitch=.016;gamma=-.047;throttle=thrust=.46;flapStep=1;flaps=10;turb=0}
  if(n===2){plane.position.set(-46,84,530);spd=45;throttle=thrust=.4}
  if(n===3){plane.position.set(0,82,860);spd=73;heading=-.23;flapStep=2;flaps=20;throttle=thrust=.53;pitch=.002}
- wildStart();power.value=throttle*100;hud();objective()
+ wildStart();setupSpeed();resetPods();power.value=throttle*100;hud();objective()
  readyAudio();pause(false);ding()
  if(n>=6||midnight||!n&&chosenPlane>=6){message(briefing());return}
  if(n===2)message('Align with runway 36 · Glide without power')
@@ -39,6 +39,7 @@ function dispatch(n,resumeFinal=false){
  if(!n&&cold){message("Cold start · I or tap Start engine");return}
  if(!n&&startInfo())message(startInfo())
  else if(n===5)message(resumeFinal?'Final · Center the jet and lower hook':'Bank through five gates · Hold 540 ft · H for hook')
+ else if(!n&&['pass','rated'].includes($('startAt').value))message(names[chosenPlane]+' · '+Math.round(spd/knot)+' kt'+(sonic?' · M '+mach().toFixed(2):''))
  else if(sonic)message(names[chosenPlane]+' · Reheat · Hold level to accelerate')
  if(chosenPlane===4&&!onRoll)message('Smoke · X or tap Smoke   /   Hold bank to roll')
  if(chosenPlane===3&&!onRoll)message('Alight on open water · 45–82 kt, level wings')

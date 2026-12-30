@@ -109,8 +109,8 @@ function startInfo(){
 }
 function groundRun(dt,up,steer){
  let p=plane.position,vr=vRotate[chosenPlane],brake=brakeHeld||keys.KeyB
- thrust=mix(thrust,throttle,1-exp(-dt*(fast?1.06:2.2)))
- let ratio=spd/vr,drive=[2.92,4.43,5.12,2.96,3.81,10.3,5,4,6,7,3.6,3.9,4,5][chosenPlane]
+ thrust=mix(thrust,throttle,1-exp(-dt*(responses[chosenPlane][3]*1.48)))
+ let ratio=spd/vr,drive=envelope[chosenPlane][4]*engineGain()
  let resistance=waterStart?.36+.64*sin(PI*clamp(ratio))**2:.195
  spd=Math.max(0,spd+dt*(drive*thrust-resistance-.37*ratio*ratio-(brake?12:0)))
  let steerMax=.26/(1+ratio*4)
@@ -124,7 +124,7 @@ function groundRun(dt,up,steer){
  if(ratio>=1&&pitch>.064){
   onRoll=false;climbTime=t;vertical=Math.max(2.1,spd*.062);gamma=Math.asin(vertical/spd)
   pitch=Math.max(.127,pitch);p.y+=.25;yawRate=0
-  cueText('POSITIVE CLIMB',1500);gearFrame();return
+  cueText(feel==='sport'?'CLIMB · TURN AWAY FROM RIDGES':'POSITIVE CLIMB',2400);gearFrame();return
  }
  if(waterStart?height(p.x,p.z)>-.4:abs(p.x)>29||abs(p.z+1050)>730){
   explode();$('note').innerText='Takeoff aborted · Rotate at '+Math.round(vr*1.944)+' kt'

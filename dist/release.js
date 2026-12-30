@@ -17,7 +17,7 @@ function launchWeather(){
 }
 function previewName(){
  $('airName').textContent=names[chosenPlane]
- $('airType').textContent=['High wing · Piston','Twin turbofan','Supersonic · Delta','Amphibious · Piston','Aerobatic · Smoke','Supersonic · Reheat',...specs.map(x=>x[1])][chosenPlane]
+ $('airType').textContent=['High wing · Piston','Twin turbofan','Supersonic · Delta','Amphibious · Piston','Aerobatic · Smoke','Supersonic · Reheat',...specs.map(x=>x[1])][chosenPlane]+' · '+envelope[chosenPlane][5]
 }
 function previewCamera(){
  const portrait=innerWidth<=650&&cam.aspect<1
@@ -27,6 +27,7 @@ function previewCamera(){
  let distance=span*(portrait?1.35/cam.aspect:Math.max(1.5,2.2/cam.aspect))
  if(careerMode)distance=Math.min(distance,23)
  let dir=V(-.8,careerMode?.205:.285,-.55).normalize()
+ if(careerMode&&garageOpen)dir.copy(bayAngles[bayView]).normalize()
  if(!careerMode&&U.day.value<.18)dir.set(-.574,-.105,-.812).normalize()
  cam.position.copy(p).addScaledVector(dir,distance);cam.lookAt(p);cam.updateMatrixWorld()
  plane.updateMatrixWorld(true)
@@ -126,7 +127,7 @@ function setupRelease(){
   for(let other of document.querySelectorAll('#modes button')){
    other.setAttribute('aria-pressed',String(other===b));$(other.dataset.mode).hidden=other!==b
   }
-  refreshBook();careerUI()
+  garageOpen=false;bayView=0;refreshBook();careerUI()
  }
  for(let step of [-1,1])$(step<0?'prevPlane':'nextPlane').onclick=()=>{
   if(careerMode){$(step<0?'backJet':'upJet').click();return}let n=chosenPlane;do{n=(n+14+step)%14}while(!available(n))

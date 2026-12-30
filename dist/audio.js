@@ -46,7 +46,7 @@ let running=layer('wind',610,71,.043),hydraulics=layer('compressor',794,145,.048
 let spool=0,lit=false
 let breathPhase=0,strain=0,lastAudio=ctx.currentTime
 return function(){
-let s=ctx.currentTime,v=clamp(spd/145),power=thrust,inside=view===1,intensity=turb*.01,drift=sin(s*1.4)*.018+sin(s*.63)*.028
+let s=ctx.currentTime,v=clamp(.61*abs(spd)/ratedSpeed(chosenPlane,plane.position.y)+.39*(1-exp(-abs(spd)/147))),power=thrust,inside=view===1,intensity=turb*.01,drift=sin(s*1.4)*.018+sin(s*.63)*.028
 let dt=clamp(s-lastAudio,0,.15);lastAudio=s
 let military=chosenPlane===5,ab=military?clamp((power-.8)*5):0
 spool=mix(spool,power,1-exp(-dt*(power>spool?2.7:1.4)))
@@ -76,10 +76,10 @@ let proximity=exp(-Math.max(0,plane.position.y)/86)
 let speaking=ctx.currentTime<voiceUntil
 smooth(master.gain,playing&&!muted?volume*.0085*(speaking?.19:1):0,speaking?.026:.32)
 smooth(filter.frequency,inside?(chosenPlane===5?2080:1050):view===2?2050:3650,.3)
-prop(fast||chosenPlane===12||cold?0:failedEngine?.013:.19+.105*power,(chosenPlane===8?.28:chosenPlane===7?.77:.6)+.53*power+.085*v+drift*.14,450+power*470)
-fan(military||cold?0:fast?(failedEngine?.16:.26)+.29*power:0,.6+.59*power+drift*.13,830+power*1350)
-windBed((.085+.22*v+.09*abs(bank)+abs(windNow)*.003)*(1+drift*3),.9+v*.3,350+v*610)
-rumble(.09+.16*v+.26*intensity*(.6+.4*sin(s*3.4))+.12*stallAmount(),.78+drift)
+prop(fast||chosenPlane===12||cold?0:failedEngine?.013:.19+.105*power,(chosenPlane===8?.28:chosenPlane===7?.77:.6)+.53*power+.085*v+drift*.14+.32*(engineGain()-1),450+power*470)
+fan(military||cold?0:fast?(failedEngine?.16:.26)+.29*power:0,.6+.59*power+drift*.13+.31*(engineGain()-1),830+power*1350)
+windBed((.085+.22*v+.141*flowLevel+.09*abs(bank)+abs(windNow)*.003)*(1+drift*3),.9+v*.3,350+v*610)
+rumble(.086+.16*v+.113*Math.max(0,shove)+.067*power*power+.26*intensity*(.6+.4*sin(s*3.4))+.12*stallAmount(),.78+drift)
 rainBed(weather===4?.28:weather===3?.13+drift*.34:0,1.05+.035*sin(s*.8))
 thunder(weather===4?rumbling*1.65:0,.68+drift*3,145+520*rumbling)
 buffet(.13*abs(slip)*6+.09*abs(aileron)+(stalled?.41:0)+(landed?.32*clamp(spd/30):0)+(weather===4?.16*abs(sin(s*2.2)):0),.7+v*.32)

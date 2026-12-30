@@ -41,7 +41,7 @@ function makeFleet(){
   });repaint(i)
  })
 }
-function repaint(i){for(let [m,c] of paintable[i]){m.color.copy(c);if(pilot.paint[i])m.color.setHex(skins[pilot.paint[i]])}}
+function repaint(i){applyLivery(i)}
 function fleetUI(){
  for(let [j,[name,,cost]] of specs.entries()){
  let i=j+6,opt=$('extra'+i)
@@ -53,17 +53,18 @@ function fleetUI(){
 function rank(){return ['Cadet','Aviator','Captain','Commander','Ace'][Math.min(4,floor(pilot.xp/500))]}
 function careerUI(){
  let i=hangarIndex,owned=available(i),cost=specs[i-6]?.[2],wear=pilot.wear[i]||0
- $('career').innerHTML='<small>'+rank()+'　 /　'+pilot.xp+' XP　 /　'+pilot.credits+' CR</small><h2>'+names[i]+'</h2><div class="whrow"><button id="backJet">‹</button><select id="fleetList">'+names.map((n,k)=>'<option value="'+k+'" '+(i===k?'selected':'')+'>'+n+(available(k)?' ✓':'')+'</option>').join('')+'</select><button id="upJet">›</button></div><p>'+(specs[i-6]?.[1]||['Trainer','Charter','Supersonic','Amphibian','Aerobatic','Fighter'][i])+' · '+(owned?(100-wear)+'% airframe · '+Math.ceil(pilot.fuel[i]??100)+'% fuel':cost?cost+' credits':'Complete mission 0'+(i-2))+'</p><div class="whrow">'+(owned?'<button id="maintain">Repair · '+wear*2+' cr</button><button id="refill">Refuel free</button>':cost?'<button id="purchase">Buy for '+cost+' cr</button>':'')+'</div><div class="whrow">'+(owned?'<button id="paintJet">Paint · '+skinNames[pilot.paint[i]||0]+'</button><button id="chooseJet">Select ↗</button>':'')+'</div><p>Licenses · '+(pilot.xp>=1000?'Commercial':pilot.xp>=500?'Private':'Student')+' · '+Object.keys(pilot.medals).length+' medals<br>Badges · '+(pilot.badges.join(' · ')||'Visit new landmarks')+'</p><button id="today">'+(pilot.day===dayKey?'✓ Daily':'+300 CR daily')+' · '+jobs[daily-6][0]+'</button><button id="linkPilot">Wingman · LAN</button>'
+ $('career').innerHTML='<small>'+rank()+'　 /　'+pilot.xp+' XP　 /　'+pilot.credits+' CR</small><h2>'+names[i]+'</h2><div class="whrow"><button id="backJet">‹</button><select id="fleetList">'+names.map((n,k)=>'<option value="'+k+'" '+(i===k?'selected':'')+'>'+n+(available(k)?' ✓':'')+'</option>').join('')+'</select><button id="upJet">›</button></div><p>'+(specs[i-6]?.[1]||['Trainer','Charter','Supersonic','Amphibian','Aerobatic','Fighter'][i])+' · '+(owned?(100-wear)+'% airframe · '+Math.ceil(pilot.fuel[i]??100)+'% fuel':cost?cost+' credits':'Complete mission 0'+(i-2))+'</p><div class="whrow">'+(owned?'<button id="maintain">Repair · '+wear*2+' cr</button><button id="refill">Refuel free</button>':cost?'<button id="purchase">Buy for '+cost+' cr</button>':'')+'</div><div class="whrow">'+(owned?'<button id="paintJet" style="background:#ffca70;color:#0c2632;font-weight:700">Customize ↗</button><button id="chooseJet">Select ↗</button>':'')+'</div><p>Licenses · '+(pilot.xp>=1000?'Commercial':pilot.xp>=500?'Private':'Student')+' · '+Object.keys(pilot.medals).length+' medals<br>Badges · '+(pilot.badges.join(' · ')||'Visit new landmarks')+'</p><button id="today">'+(pilot.day===dayKey?'✓ Daily':'+300 CR daily')+' · '+jobs[daily-6][0]+'</button><button id="linkPilot">Wingman · LAN</button>'
  const change=n=>{hangarIndex=(n+14)%14;careerUI()}
  $('fleetList').onchange=e=>change(+e.target.value);$('upJet').onclick=()=>change(i+1);$('backJet').onclick=()=>change(i-1)
  $('today').onclick=()=>dispatch(daily);$('linkPilot').onclick=networkUI
  if(owned){
- $('paintJet').onclick=()=>{pilot.paint[i]=((pilot.paint[i]||0)+1)%skins.length;repaint(i);saveWild();careerUI()}
+ $('paintJet').onclick=()=>{garageOpen=true;bayView=0;careerUI()}
  $('maintain').onclick=()=>{if(pilot.credits<wear*2){$('maintain').textContent='Need more credits';return}pilot.credits-=wear*2;pilot.wear[i]=0;saveWild();careerUI()}
  $('refill').onclick=()=>{pilot.fuel[i]=100;saveWild();careerUI()}
  $('chooseJet').onclick=()=>{$('hangar').value=i;$('hangar').onchange();document.querySelector('[data-mode=plan]').click()}
  }else if(cost)$('purchase').onclick=()=>{if(pilot.credits<cost){$('purchase').textContent='Fly missions to earn credits';return}pilot.credits-=cost;pilot.owned.push(i);saveWild();fleetUI();careerUI()}
  if(careerMode){
+ if(garageOpen&&owned)garagePanel(i)
  fleetModels.forEach((g,k)=>g.visible=k===i);chosenPlane=i;previewName();menuRendered=false
  }
 }
@@ -127,6 +128,7 @@ function buildWild(){
  readyWild=true
 }
 function wildReset(n){
+ heliCruise=0
  if(n!==5)midnight=false
  seaX=-3200;seaZ=-4350;carrier.position.set(seaX,18,seaZ)
  replaying=false;document.body.classList.remove('review');track=[];ghostRun=[];lastSample=-1;jobTime=0;comfort=100;tank=0;aux=false;repairDue=false;commAt=8;startAtTime=-1;frontWet=false;hiddenField=null;sprayAt=-20;cold=false;powerOn=true
@@ -175,7 +177,7 @@ function wildStart(){
 function briefing(){return midnight?'Night recovery · H for hook · Watch deck drift':mission>=6?jobs[mission-6][2]:cold?'Cold start · I or Systems → Ignition':chosenPlane===8?'Collective 50% to hover · Pitch forward to accelerate':chosenPlane===12?'Glide · Look for rising air at 500 E, 620 S':names[chosenPlane]}
 function powerFactor(){
  if(cold||!powerOn||!fuel||chosenPlane===12||mission===18)return 0
- return (mission?1:1-(pilot.wear[chosenPlane]||0)*.005)*(chosenPlane===9?3.15:chosenPlane===7?1.31:1)
+ return (mission?1:1-(pilot.wear[chosenPlane]||0)*.005)
 }
 function special(){
  let p=plane.position
@@ -229,7 +231,7 @@ function wildPhysics(dt){
  }
  if(cold&&startAtTime>=0&&t-startAtTime>2.3){cold=false;powerOn=true;startAtTime=-1;message('Engine running · Advance power')}
  if(i!==12&&!cold&&powerOn){
- fuel=Math.max(0,fuel-dt*(.013+throttle*(sonic?.18:.086)))
+ fuel=Math.max(0,fuel-dt*fuelUse()*(.013+throttle*(sonic?.18:.086)))
  if(!r){pilot.fuel[i]=fuel;if(floor(t)!==floor(t-dt))saveWild()}
  if(!fuel){powerOn=false;message('Fuel empty · Glide to landing')}
  }
@@ -241,7 +243,7 @@ function wildPhysics(dt){
  let turn=(keys.ArrowRight||keys.KeyD||0)-(keys.ArrowLeft||keys.KeyA||0)+sx
  throttle=clamp(throttle+((keys.ShiftLeft||keys.Equal||0)-(keys.ControlLeft||keys.Minus||0))*dt*.3);power.value=100*throttle;thrust=throttle
  heading+=dt*turn*.72;pitch=mix(pitch,.26*control,dt*3);bank=mix(bank,turn*.33,dt*3)
- spd=mix(spd,-control*51,dt*.84);vertical=mix(vertical,(throttle*powerFactor()-.5)*29,dt*1.9)
+ spd=spring(spd,control<0?-control*ratedSpeed(8,p.y):control>0?-control*18:heliCruise,control===0?.7:.32,dt);if(abs(control)>.04)heliCruise=0;vertical=mix(vertical,(throttle*powerFactor()-.5)*29,dt*1.9)
  p.x+=sin(heading)*spd*dt;p.z-=cos(heading)*spd*dt;p.y+=vertical*dt
  if(onRoll&&vertical<=0){p.y=deck+clearance();spd=vertical=0;return true}
  onRoll=false;if(vertical<=0&&p.y<Math.max(0,height(p.x,p.z))+clearance()&&abs(spd)<9&&abs(vertical)<4&&height(p.x,p.z)>0){pause(true);landed=true;spd=0;message('Helicopter landed');return true}
@@ -261,9 +263,9 @@ function wildPhysics(dt){
  if(i===12){
  let d=hypot(p.x-500,p.z-620)
  let turn=clamp((keys.ArrowRight||keys.KeyD||0)-(keys.ArrowLeft||keys.KeyA||0)+sx,-1,1)
- bank=mix(bank,.86*turn,dt*2.8);heading+=dt*9.81*Math.tan(bank)/spd
- pitch=mix(pitch,.23*control,dt*2);spd=mix(spd,31-8*control,dt*1.2);thrust=0
- vertical=clamp(1-d/400)*14-1.1+control*3-abs(bank)*1.7
+ bank=mix(bank,.86*turn,dt*(equipment(i).pack===2?3.416:2.8));heading+=dt*9.81*Math.tan(bank)/spd
+ pitch=mix(pitch,.23*control,dt*2);spd=clamp(spd+dt*(-9.81*sin(pitch)+.55*(1-(spd/32)**2)),18,151*knot);thrust=0
+ vertical=clamp(1-d/400)*14-(equipment(i).pack===1?.902:1.1)+sin(pitch)*spd-abs(bank)*1.7
  p.y+=vertical*dt;p.x+=spd*sin(heading)*dt;p.z-=spd*cos(heading)*dt
  monitor(dt);missionStep();return true
  }
@@ -295,6 +297,7 @@ function wildKeys(e){
  if($('whDialog').open)return true
  if(replaying){if(e.code==='Escape'||e.code==='KeyV')endReplay();return true}
  if(!atHome&&!e.repeat){
+ if(e.code==='KeyX'&&armedPlane(chosenPlane)){firePod();return true}
  if(e.code==='KeyV'){playback();return true}
  if(e.code==='KeyI'){ignite();return true}
  if(e.code==='KeyJ'){special();return true}
