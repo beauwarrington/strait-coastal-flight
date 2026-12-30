@@ -25,6 +25,33 @@ islands.push([1650,1660,102,114,194],[1530,1740,72,68,132],[1773,1606,57,71,98],
 const hamlets=[[-520,515,-1],[-306,-648,-1],[747,824,1],[886,-282,1],[-895,-1190,-1]]
 function settled(x,z){return hamlets.some(([a,b])=>abs(a-x)<83&&abs(b-z)<101)}
 function ridgeLine(z){return -3200+190*sin((z+1600)*PI/1200)}
+// The breached rim and its drainage channels share one elevation model.
+function cinder(x,z,r,base){
+ const a=Math.atan2(z,x),rim=131+10*sin(3*a+.7)+6*sin(7*a)+4*cos(13*a)
+ const broken=noise(x/34,z/34)-.5, rubble=noise(x/11,z/11)-.5
+ const spine=a+.08*sin(r*.015+3*a)+.07*sin(a*4)
+ const ribs=abs(sin(9*spine+.6))*.58+abs(sin(17*spine))*.29+abs(sin(31*spine))*.13
+ const flank=Math.max(0,r-rim), d=flank/760
+ let crest=572+27*sin(a*3-1)+14*cos(a*7)+10*sin(15*a)+28*broken
+ let notch=clamp(1-abs(x+.18*z+4)/39)*clamp(z/65)
+ crest-=notch*116
+ let bowl=471+Math.max(0,r-rim+50)*.12+clamp((r-rim+48)/48)**1.6*(crest-477)
+ let cone=(crest-572)*exp(-flank/154)+572-1.15*flank+.00049*flank*flank
+ cone+=clamp(flank/90)*((ribs-.53)*105+74*(noise(x/117,z/117)-.5)+42*broken+16*rubble)
+ let rock=r<rim?bowl:cone
+ let flow=flowValue(x,z)
+ rock=mix(rock,471-Math.max(0,r-108)*.93+broken*4,clamp(flow*1.65)*clamp((r-75)/30))
+ return mix(base,Math.max(base,rock),clamp((980-r)/160))
+}
+function flowValue(x,z){
+ if(z<68||z>667)return 0
+ let axis=-.18*z+14*sin(z*.031)+7*sin(z*.064)+.13*Math.max(0,z-280)
+ let v=x-axis, f=noise(x/17,z/13),w=(9+16*f)*(1-.00096*z)
+ let l=1-abs(v)/(w*1.95)
+ if(z>200)l=Math.max(l,(1-abs(v-(z-200)*.49-9*sin(z*.087))/(w*1.26))*clamp((485-z)/50))
+ if(z>315)l=Math.max(l,(1-abs(v+(z-315)*.58-8*sin(z*.058))/w)*clamp((555-z)/60))
+ return clamp(l)*clamp((663-z)/70)*clamp((z-68)/18)
+}
 function height(x,z){if(Math.max(abs(x),abs(z))>5800)return -160;
 let n=noise(x/640,z/640),f=noise(x/214,z/214)*.52+noise(x/81,z/81)*.26+noise(x/32,z/32)*.14+noise(x/14,z/14)*.08
 let dist=Math.max(-x-760+sin(z*.003)*235-z*.08,-z-2050+420*cos(x*.003)-x*.37, z-3650-355*sin(x*.003))
@@ -64,7 +91,7 @@ if(x> -1670&&x< -650&&abs(z-1080)<170){
 }
 // Caldera, high alpine landing shelf and southern outpost.
 let r=hypot(x-3400,z-2180)
-if(r<860)h=Math.max(h,510-abs(r-104)*.84+55*(f-.5))
+if(r<980)h=cinder(x-3400,z-2180,r,h)
 if(abs(x+1950)<410&&abs(z-1200)<780)h=mix(h,455,clamp(Math.min((410-abs(x+1950))/285,(780-abs(z-1200))/280)))
 if(abs(x-1110)<540&&abs(z-2860)<520)h=Math.max(h,8-Math.max(0,abs(x-1110)-112,abs(z-2860)-315)*.53)
 return Math.max(-160,h)*clamp((5750-Math.max(abs(x),abs(z)))/700)-70*clamp((5300-Math.max(0,10600-Math.max(abs(x),abs(z))))/400)}
@@ -370,7 +397,11 @@ float silver=pow(max(0.,dot(r,normalize(vec3(-.42,.24,-1.)))),250.);
 c=c*(.21+.79*day)+(1.-day)*vec3(.11,.16,.24)*(.18+silver*2.)+vec3(1.,.68,.29)*(lantern(p)*(.26+w)+glint*(1.-day)*2.1);
 c*=1.-.57*storm;c+=flashSky*vec3(.53,.68,1.)*(.12+pow(max(0.,dot(r,boltDir)),14.));gl_FragColor=vec4(clouds(haze(c,ray),ray),1.);}`)
 water.renderOrder=3;water.material.side=T.FrontSide
-const landFrag=`varying vec3 norm;uniform vec4 blastLight;
+const bed=new Uint8Array(512*768)
+for(let z=0;z<768;z++)for(let x=0;x<512;x++)bed[z*512+x]=Math.round(flowValue(x-256,z)*255)
+let melt=new T.DataTexture(bed,512,768,T.RedFormat)
+melt.magFilter=melt.minFilter=T.LinearFilter;melt.needsUpdate=true;U.melt={value:melt}
+const landFrag=`uniform sampler2D melt;varying vec3 norm;uniform vec4 blastLight;
 void main(){vec3 N=normalize(norm);vec2 q=p.xz+vec2(.4,1.)*p.y;float a=fb(q*.026),b=n(q*.53),h=p.y;
 vec3 grass=mix(vec3(.034,.132,.113),vec3(.53,.625,.294),smoothstep(.27,.8,a));
 float seams=texture2D(vapor,vec2(q.x*.0031+q.y*.001,h*.0031+q.x*.0016+a*.026)).r;
@@ -391,12 +422,34 @@ float ledge=2.*fb(q*.065+seams*1.7)-1.;
 c=mix(c,c*vec3(.76,.81,.88)*(.95+.24*ledge+.23*(strata-.5)),slopeMask);
 float meadow=smoothstep(.73,.91,N.y)*smoothstep(7.,37.,h)*(1.-smoothstep(330.,540.,h));
 c=mix(c,vec3(.49,.455,.197),meadow*smoothstep(.48,.76,grain)*.51);
+vec2 local=p.xz-vec2(3400.,2180.);
+float radius=length(local);
+vec3 thermal=vec3(0.);
+if(radius<940.){
+ float ash=1.-smoothstep(590.,850.,radius+95.*(a-.5));
+ vec3 basalt=mix(vec3(.065,.057,.063),vec3(.35,.307,.272),.52*strata+.32*a+.16*grain);
+ basalt+=vec3(.11,.051,.028)*smoothstep(.41,.76,seams);
+ c=mix(c,basalt*(.61+.49*ledge+.39*b+.29*relief),ash);
+ float pool=(1.-smoothstep(471.4,474.8,h))*(1.-smoothstep(83.,118.,radius+(a-.5)*22.));
+ float channel=texture2D(melt,(local+vec2(256.5,.5))/vec2(512.,768.)).r;
+ float pulse=.88+.09*sin(tm*2.1)+.03*sin(tm*6.8);
+ vec2 stream=local*.091-vec2(.21,1.)*tm*.43;
+ float lavaNoise=fb(mix(stream,local*.074+vec2(sin(tm*.34),tm*.13),pool)+a*.6);
+ float cracks=1.-smoothstep(.016,.083,abs(lavaNoise-.49));
+ float heat=max(pool,channel);
+ float activeMelt=smoothstep(.22,.59,heat+(b-.5)*.23+(grain-.5)*.31);
+ float temp=clamp(cracks*.78+.25*heat+.43*smoothstep(.4,.67,lavaNoise),0.,1.);
+ vec3 lava=mix(vec3(.22,.013,.002),vec3(1.55,.161,.008),smoothstep(.25,.77,temp));
+ lava+=vec3(.61,.61,.17)*pow(temp,5.);
+ thermal=activeMelt*lava*pulse;
+ thermal+=vec3(.62,.086,.012)*pulse*(heat*.59+exp(-abs(radius-75.)*.019)*max(.12,dot(N,normalize(vec3(-local.x,1.,-local.y))))*1.6);
+}
 float diffuse=max(0.,dot(N,sun));
 c*=vec3(.34,.425,.52)+diffuse*lightColor()*1.17*shade(p);
 c*=.8+.2*smoothstep(.25,.59,fb(p.xz*.0017+tm*.001));c*=.68+b*.115+n(q*.12)*.27;
 if(h<.9)c=mix(vec3(.84,.96,.97),vec3(.04,.61,.61),smoothstep(.0,1.7,.9-h+b*1.2+sin(h*4.+tm)*.48));
 vec3 firelight=vec3(1.,.365,.059)*blastLight.w*exp(-length(p-blastLight.xyz)*.053);
-gl_FragColor=vec4(clouds(haze(firelight+c*(1.-.53*storm+flashSky)*cloudShadow(p)*(vec3(.14,.195,.29)*(1.-day)+day)+vec3(1.,.72,.37)*lantern(p),p-cameraPosition),p-cameraPosition),1.);}`
+gl_FragColor=vec4(clouds(haze(thermal+firelight+c*(1.-.53*storm+flashSky)*cloudShadow(p)*(vec3(.14,.195,.29)*(1.-day)+day)+vec3(1.,.72,.37)*lantern(p),p-cameraPosition),p-cameraPosition),1.);}`
 const groundMeshes=[]
 function terrain(size,res,x,z){let g=new T.PlaneGeometry(size,size,res,res).rotateX(-PI/2).translate(x,0,z),pos=g.attributes.position
 for(let i=0;i<pos.count;i++){let a=pos.getX(i),b=pos.getZ(i);pos.setY(i,height(a,b)+(size<1000?.18:0))}
@@ -404,7 +457,27 @@ if(size===11600){
 let pixels=Uint8Array.from({length:pos.count},(_,i)=>clamp((pos.getY(i)+170)/1020)*255)
 let map=new T.DataTexture(pixels,res+1,res+1,T.RedFormat)
 map.minFilter=map.magFilter=T.LinearFilter;map.needsUpdate=true;U.coast.value=map}
-groundMeshes.push({pos,size,res,cx:x,cz:z});g.computeVertexNormals();shader(g,'norm=normal;',landFrag)}
+groundMeshes.push({pos,size,res,cx:x,cz:z});g.computeVertexNormals()
+if(size===11600){
+ // Replace just the summit tiles at quadruple density. Stitch the four borders to the parent mesh.
+ const step=size/res,cx=212,cz=136,m=48,sub=4,n=m*sub*2,ix=g.index.array
+ for(let j=-m;j<m;j++)for(let i=-m;i<m;i++){
+  let a=((cz+j+res/2)*res+cx+i+res/2)*6;ix.fill(0,a,a+6)
+ }
+ let tile=new T.PlaneGeometry(step*m*2,step*m*2,n,n).rotateX(-PI/2).translate(cx*step,0,cz*step)
+ let v=tile.attributes.position
+ for(let k=0;k<v.count;k++){
+  let i=k%(n+1),j=floor(k/(n+1)),a=v.getX(k),b=v.getZ(k)
+  let y=height(a,b)
+  if(!i||!j||i===n||j===n){
+   let start=(cz-m+res/2+floor(j/sub))*(res+1)+cx-m+res/2+floor(i/sub)
+   y=mix(pos.getY(start),pos.getY(start+(i%sub?1:res+1)),((i+j)%sub)/sub)
+  }
+  v.setY(k,y)
+ }
+ tile.computeVertexNormals();shader(tile,'norm=normal;',landFrag)
+}
+shader(g,'norm=normal;',landFrag)}
 terrain(11600,724,0,0);terrain(495,145,247,200)
 // Fractured shoreline boulders batched in a single draw call.
 {
@@ -412,7 +485,7 @@ terrain(11600,724,0,0);terrain(495,145,247,200)
  let o=new T.Object3D(),count=0
  for(let i=0;i<110000&&count<6200;i++){
  let x=rand()*6800-3100,z=rand()*6700-3400
- if(abs(x-1110)<95&&abs(z-2860)<335||abs(x+1950)<95&&abs(z-1200)<325||hypot(x-3400,z-2180)<160||settled(x,z)||abs(x)<180&&abs(z+1050)<850||abs(x-766)<120&&abs(z+665)<165)continue
+ if(abs(x-1110)<95&&abs(z-2860)<335||abs(x+1950)<95&&abs(z-1200)<325||hypot(x-3400,z-2180)<745||settled(x,z)||abs(x)<180&&abs(z+1050)<850||abs(x-766)<120&&abs(z+665)<165)continue
  let y=surfaceY(groundMeshes[0],x,z)
  if(y<-.6||y>12||noise(x/52,z/52)<.45)continue
  let r=.48+rand()**2*4.1;o.position.set(x,y-.29*r,z);o.scale.set(r,r*(.46+.6*rand()),r*(.72+rand()));o.rotation.set(rand(),rand()*6,rand());o.updateMatrix()
@@ -433,7 +506,7 @@ for(let i=0;i<430000;i++){
 let x=rand()*9300-4800,z=rand()*9120-4690
 if(i<169000){x=rand()*5000-2450;z=rand()*5400-3000}
 if(i<1550){x=247+rand()*320-160;z=200+rand()*330-165}
-if(abs(x-1110)<95&&abs(z-2860)<335||abs(x+1950)<95&&abs(z-1200)<325||hypot(x-3400,z-2180)<160||settled(x,z)||abs(x)<175&&abs(z+1050)<950||abs(x-777)<100&&abs(z+665)<165||hypot(x-247,z-200)<33)continue
+if(abs(x-1110)<95&&abs(z-2860)<335||abs(x+1950)<95&&abs(z-1200)<325||hypot(x-3400,z-2180)<745||settled(x,z)||abs(x)<175&&abs(z+1050)<950||abs(x-777)<100&&abs(z+665)<165||hypot(x-247,z-200)<33)continue
 let g=groundMeshes[0],local=groundMeshes[1]
 let y=Math.max(surfaceY(g,x,z),surfaceY(local,x,z))
 if(y<6||y>595||noise(x/170,z/170)+noise(x/42,z/42)*.35<.43+(y/730)**3)continue

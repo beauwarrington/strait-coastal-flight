@@ -150,7 +150,7 @@ function payout(win){
  if(mission===7&&(!pilot.best||t<pilot.best)){pilot.best=t;pilot.ghost=ghostRun.slice()}
  saveWild();return ' · '+['','Bronze','Silver','Gold'][grade]+' +'+reward+' cr'
 }
-const wildScene=group(scene),smokes=[],burns=[],falls=[],stormCells=group(scene),leaders=group(scene),runner=localAircraft(scene,0x35e7ef),rescue=group(scene,500,1,170),loadBox=group(plane),vent=group(scene,3400,484,2180)
+const wildScene=group(scene),smokes=[],burns=[],falls=[],stormCells=group(scene),leaders=group(scene),runner=localAircraft(scene,0x35e7ef),rescue=group(scene,500,1,170),loadBox=group(plane),vent=group(scene,3400,472,2180)
 let pad,ghostPlane,cloudInk,foamInk,wingMist,lead,burst,readyWild=false,hiddenField=null
 function hazeSprite(root,x,y,z,size,color,opacity,add=false){
  let m=new T.Sprite(new T.SpriteMaterial({map:cloudInk,color,opacity,transparent:true,depthWrite:false,blending:add?T.AdditiveBlending:T.NormalBlending}))
@@ -175,15 +175,7 @@ function buildWild(){
  for(let n=0;n<=150;n++){let x=-1580+n*5,z=1080+30*sin(n*.078);path.push(V(x,Math.max(0,height(x,z))+2,z))}
  let river=mesh(scene,new T.TubeGeometry(new T.CatmullRomCurve3(path),220,5,7,false),0x6daebb,0,0,0)
  for(let n=2;n<path.length;n+=3){let p=path[n];if(p.y>3)falls.push(hazeSprite(scene,p.x,p.y+3,p.z,19,0xe6ffff,.66))}
- let lava=new T.MeshBasicMaterial({color:0xff5512})
- cyl(vent,lava,0,-9,0,88,70,28,54)
- for(let i=0;i<5;i++){
- let pts=[]
- for(let k=0;k<=50;k++){let a=i*1.26+.08*sin(k*.36+i),r=65+k*11,x=r*cos(a),z=r*sin(a);pts.push(V(x,height(3400+x,2180+z)-480,z))}
- mesh(vent,new T.TubeGeometry(new T.CatmullRomCurve3(pts),72,3.9,6,false),lava,0,0,0)
- }
- hazeSprite(vent,0,52,0,540,0xff490e,.82,true)
- for(let i=0;i<29;i++)smokes.push(hazeSprite(vent,0,0,0,0,0x363031,.72))
+ buildColumn()
  for(let i=0;i<22;i++){
   let x=820+48*sin(i*2.4),z=810+62*cos(i*1.7),g=group(scene,x,height(x,z),z)
   hazeSprite(g,0,9,0,54,0xff4700,.95,true);hazeSprite(g,0,6,0,21,0xffce53,.95,true);hazeSprite(g,4,26,0,54,0x392824,.72)
@@ -227,6 +219,11 @@ function wildStart(){
    spd=specs[i-6][3];if(i===9){spd=430;thrust=throttle=1}
    if(i===12){p.set(500,330,1000);thrust=throttle=0}
    if(i===8)throttle=thrust=.5
+  }
+  if($('startAt').value==='peak'){
+   p.set(3220,752,3640);heading=.092;pitch=bank=gamma=0
+   if(sonic){spd=180;thrust=throttle=.56}
+   if(weather<3){cloudBase=4600;visibility=97;environment()}
   }
   if(!fuel)message('Refuel from Systems on the ground or in Career')
  }
@@ -416,11 +413,7 @@ function wildFrame(dt,seconds){
  if(h.m.userData.flex===undefined)h.m.userData.flex=h.m.rotation.z
  h.m.rotation.z=h.m.userData.flex+Math.sign(h.m.geometry.attributes.position.getX(2100))*mag
  }
- surfaceEffects(seconds);let high=seconds*.09
- for(let [k,s] of smokes.entries()){
- let a=(k/29+high*.27)%1;s.position.set(210*a+34*sin(k*2+a*6),a*622,68*cos(k+a*5)*a);s.scale.setScalar(85+355*a);s.material.opacity=(1-a)*.9
- }
- vent.children[0].material.color.setRGB(1,.084+.055*sin(seconds*3),.006)
+ surfaceEffects(seconds);columnStep(seconds)
  for(let [k,m] of falls.entries()){m.material.opacity=.48+.24*sin(seconds*6-k);m.position.y=(m.userData.y??=m.position.y)+.45*sin(seconds*7-k)}
  burns.forEach((g,k)=>{g.visible=(r===6||!r)&&jobTime!==999&&k<8+t*.4;g.scale.y=1+.26*sin(k+seconds*7)})
  stormCells.visible=r===9||!r&&$('mood').value==='6'
@@ -535,16 +528,63 @@ function buildHangar(){
  let circle=mesh(hangarBay,new T.RingGeometry(10,10.13,80),rail,0,-.03,0);circle.rotation.x=-PI/2
  hangarBay.visible=false
 }
-const ejecta=new T.Points(new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute(new Float32Array(240*3),3)),new T.PointsMaterial({size:6,color:0xff9523,transparent:true,blending:T.AdditiveBlending}))
-vent.add(ejecta);ejecta.frustumCulled=false
+// Billowing ash: noise distorts both the silhouette and internal optical density.
+let eruptionHalo,embersPeak
+function ashTexture(seed){
+ const n=128,pix=new Uint8Array(n*n*4)
+ for(let j=0;j<n;j++)for(let i=0;i<n;i++){
+  let x=i/64-1,y=j/64-1,q=x+seed*19,u=y+seed*11
+  let f=.54*noise(q*4,u*4)+.26*noise(q*9,u*9)+.13*noise(q*22,u*22)+.07*noise(q*55,u*55)
+  let l=clamp((.69-hypot(x,y)+(f-.5)*.52)*3.9)
+  let light=clamp(.61+.54*(f-.5)+.19*y+.1*x)
+  let k=4*(i+n*j)
+  pix[k]=light*255;pix[k+1]=light*244;pix[k+2]=light*238;pix[k+3]=255*l*l*(3-2*l)*(.5+.5*f)
+ }
+ let map=new T.DataTexture(pix,n,n);map.minFilter=T.LinearMipmapLinearFilter;map.magFilter=T.LinearFilter;map.generateMipmaps=true;map.needsUpdate=true;return map
+}
+function buildColumn(){
+ let maps=[1,2,3,4].map(ashTexture)
+ for(let k=0;k<56;k++){
+  let m=new T.Sprite(new T.SpriteMaterial({map:maps[k%4],depthWrite:false,transparent:true}))
+  smokes.push(m);vent.add(m)
+ }
+ eruptionHalo=hazeSprite(vent,0,52,0,340,0xff5010,.56,true)
+ let geo=new T.BufferGeometry()
+ geo.setAttribute('position',new T.Float32BufferAttribute(new Float32Array(480*3),3))
+ geo.setAttribute('color',new T.Float32BufferAttribute(new Float32Array(480*3),3))
+ embersPeak=new T.LineSegments(geo,new T.LineBasicMaterial({vertexColors:true,transparent:true,depthWrite:false,blending:T.AdditiveBlending}))
+ embersPeak.frustumCulled=false;vent.add(embersPeak)
+}
+function columnStep(s){
+ let dist=cam.position.distanceTo(vent.position)
+ vent.visible=dist<7200
+ if(!vent.visible)return
+ let surge=.5+.5*sin(s*.71),sunlit=U.day.value,drift=clamp(.34+windNow*.03,.18,1.65)
+ for(let [k,m] of smokes.entries()){
+  let a=(k/56+s*.038)%1,ang=k*2.4+.75*sin(s*.3+12*a),r=14+a*110,hot=exp(-a*9)
+  let size=(93+409*a**.79)*(1+.16*sin(k*7+a*9))
+  m.position.set(636*a*a*drift+cos(ang)*r,20+840*a+sin(k*4+a*20)*r*.37,sin(ang)*r-171*a*a)
+  m.scale.set(size,size*(.94+.17*sin(k)),1)
+  let brightness=(.15+.48*sunlit)*(.56+.49*a+.13*cos(k*27))
+  m.material.rotation=ang*.32+.65*a
+  m.material.opacity=.85*clamp((1-a)*3.3)*clamp(a*35)*clamp((dist-24)/142)
+  m.material.color.setRGB(brightness+hot*(.78+.54*surge),brightness+.17*hot,brightness*1.04+.025*hot)
+ }
+ eruptionHalo.material.opacity=(.34+.28*surge+.065*sin(s*9.5))*clamp(dist/180)
+ let {position:v,color:c}=embersPeak.geometry.attributes
+ for(let j=0;j<240;j++){
+  let a=(s+j*.091)%9.1,az=j*2.39996,vel=15+10*sin(j*.73),lift=32+24*(.5+.5*cos(j*31))+11*sin(j*.091)
+  for(let k=0;k<2;k++){
+   let u=Math.max(0,a-.09*k),h=u*(lift-4.905*u),r=11+vel*u
+   v.setXYZ(j*2+k,r*cos(az)+drift*u*u*.42,h,r*sin(az))
+   let f=clamp((h-2)/21)*clamp((9.1-a)*2)*(k?.18:1)
+   c.setXYZ(j*2+k,2.3*f,(.26+.7*exp(-a*.6))*f,.08*f)
+  }
+ }
+ v.needsUpdate=c.needsUpdate=true
+}
 const tracks=group(scene),tireMist=[]
 function surfaceEffects(seconds){
- let a=ejecta.geometry.attributes.position
- for(let j=0;j<a.count;j++){
- let age=(seconds+j*.004)%13,u=age*(21+sin(j)*15)
- a.setXYZ(j,u*cos(j*5),age*(95+35*sin(j*94)-age*15),u*sin(j*5))
- }
- a.needsUpdate=true
  if(tracks.children.length===0)for(let s of [-1,1]){
  let skid=box(tracks,0x202126,s,.085,0,.22,.018,1)
  tireMist.push([skid,hazeSprite(tracks,s,.46,0,4,0xedf6ff,.5)])
