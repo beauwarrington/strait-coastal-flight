@@ -217,7 +217,7 @@ function wildStart(){
    if(i===8)throttle=thrust=.5
   }
   if($('startAt').value==='tarn'){
-   p.set(2510,sonic?610:385,-309);heading=1.47;look=pitch=bank=gamma=0
+   p.set(2260,sonic?610:422,-185);heading=1.52;look=pitch=bank=gamma=0
    if(sonic){spd=180;thrust=throttle=.56}
    if(weather<3){cloudBase=Math.max(cloudBase,3100);environment()}
   }

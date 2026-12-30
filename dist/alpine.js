@@ -120,7 +120,7 @@ const alpineFrame=(()=>{
  varying vec3 flow;
  void main(){
  float fall=max(0.,flow.z);
- vec2 q=vec2(flow.x*2.9,(flow.y-tm*(6.+16.*fall))*.036);
+ vec2 q=vec2(flow.x*2.9,(flow.y-tm*9.)*.036);
  float ripple=texture2D(vapor,q*.24).r;
  float lace=texture2D(vapor,vec2(q.x*.43,flow.y*.003-tm*.073)+ripple*.022).r;
  float white=smoothstep(.48,.76,lace+.21*ripple+.11*abs(flow.x)+.27*fall);
@@ -137,7 +137,19 @@ const alpineFrame=(()=>{
  float cover=weatherMap(p.xz+r.xz*545.);
  c=mix(c,mix(vec3(.22,.44,.585),horizon(),cover),.13+.63*gloss);
  c+=lightColor()*pow(max(dot(sun,r),0.),540.)*1.8*(1.-cloud);
- c=mix(c,vec3(.81,.94,.96),white*.83+fall*.14);
+ c=mix(c,vec3(.81,.94,.96),white*.73);
+ // Broken curtains of spray, with independent sheets and narrow vertical threads.
+ if(fall>.001){
+  float f=flow.y*.007;
+  float a=flow.x+.028*sin(f*9.+flow.x*12.)+.025*(ripple-.5);
+  float sheets=texture2D(vapor,vec2(a*.31+.16,f*.146-tm*.036)).r;
+  float threads=texture2D(vapor,vec2(a*1.27,f*.38-tm*.089)).r;
+  float coverage=.54*sheets+.46*threads-.34*smoothstep(.58,1.,abs(a));
+  if(coverage<.29*fall)discard;
+  float foam=smoothstep(.24,.71,coverage+.07*lace);
+  vec3 foamTint=mix(vec3(.062,.17,.19),vec3(.94,.99,1.),foam)*(.62+.64*threads);
+  c=mix(c,foamTint,fall);
+ }
  c*=cloudShadow(p)*(.22+.78*day)*(.6+.4*shade(p));
  gl_FragColor=vec4(clouds(haze(c,p-cameraPosition),p-cameraPosition),1.);
  }`})
@@ -151,12 +163,12 @@ const alpineFrame=(()=>{
    let pool=new T.CircleGeometry(1,96).rotateX(-PI/2).scale(l.rx*1.13,1,l.rz*1.13).translate(l.x,l.y,l.z)
    streamMesh(pool,Array.from(pool.attributes.position.array,(_,k)=>k%3===2?-1:0))
   }
-  let start=l.rx*.65,rows=Math.ceil((l.run-start)/3),cols=12,values=[],length=0,previous
+  let start=l.rx*.65,rows=Math.ceil((l.run-start)/3),cols=42,values=[],length=0,previous
   let geo=new T.PlaneGeometry(1,1,cols,rows),pos=geo.attributes.position
   for(let i=0;i<=rows;i++){
    let u=mix(start,l.run,i/rows),x=l.x+u*l.dir,z=l.rx?channel(l,u):1080+30*sin(u*.0156)
    let cliff=clamp((u-l.lip+15)/23)*clamp((l.lip+62-u)/24)
-   let width=(l.rx?21:14)+3*sin(u*.059)+3*cos(u*.117)+cliff*3
+   let width=(l.rx?21:14)+3*sin(u*.059)+3*cos(u*.117)-cliff*2
    let ground=surfaceY(groundMeshes[0],x,z)
    let y=l.rx?Math.max(riverLevel(l,u),ground+2.4):ground+2.1
    if(previous)length+=hypot(x-previous.x,y-previous.y,z-previous.z)
@@ -164,10 +176,11 @@ const alpineFrame=(()=>{
    for(let j=0;j<=cols;j++){
     let k=i*(cols+1)+j,side=j/cols*2-1,sz=z+side*width
     let level=mix(y,surfaceY(groundMeshes[0],x,sz)+1.8,cliff*.93)
-    pos.setXYZ(k,x,level+.21*sin(8*side+u*.18)-1.34*side**6,sz)
+    let plume=cliff*(5.4+1.45*sin(side*24+u*.035)+1.04*cos(side*12))
+    pos.setXYZ(k,x+plume*l.dir,level+.21*sin(8*side+u*.18)-1.34*side**6,sz)
     values.push(side,length,cliff)
    }
-   if(u>l.lip+41&&u<l.lip+82)spray.push([x,y+5,z])
+   if(u>l.lip+41&&u<l.lip+82)spray.push([x,y+11,z])
   }
   streamMesh(geo,values)
  }
@@ -177,7 +190,7 @@ const alpineFrame=(()=>{
   mist.forEach((m,i)=>{
    let f=(now*.37+i*.618)%1,[x,y,z]=spray[i]
    m.position.set(x+f*8,y+19*f,z+sin(i*9+f)*19)
-   m.scale.setScalar(20+46*f);m.material.opacity=.49*sin(PI*f)*(.25+.75*U.day.value)
+   m.scale.setScalar(24+55*f);m.material.opacity=.61*sin(PI*f)*(.25+.75*U.day.value)
   })
  }
  // A camera-relative volume with world-anchored flakes. Wrap at the invisible perimeter.
