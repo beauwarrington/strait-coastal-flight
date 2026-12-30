@@ -150,7 +150,7 @@ function payout(win){
  if(mission===7&&(!pilot.best||t<pilot.best)){pilot.best=t;pilot.ghost=ghostRun.slice()}
  saveWild();return ' · '+['','Bronze','Silver','Gold'][grade]+' +'+reward+' cr'
 }
-const wildScene=group(scene),smokes=[],burns=[],falls=[],stormCells=group(scene),leaders=group(scene),runner=localAircraft(scene,0x35e7ef),rescue=group(scene,500,1,170),loadBox=group(plane),vent=group(scene,3400,472,2180)
+const wildScene=group(scene),smokes=[],burns=[],stormCells=group(scene),leaders=group(scene),runner=localAircraft(scene,0x35e7ef),rescue=group(scene,500,1,170),loadBox=group(plane),vent=group(scene,3400,472,2180)
 let pad,ghostPlane,cloudInk,foamInk,wingMist,lead,burst,readyWild=false,hiddenField=null
 function hazeSprite(root,x,y,z,size,color,opacity,add=false){
  let m=new T.Sprite(new T.SpriteMaterial({map:cloudInk,color,opacity,transparent:true,depthWrite:false,blending:add?T.AdditiveBlending:T.NormalBlending}))
@@ -170,11 +170,7 @@ function buildWild(){
   box(field,0x344048,63,5,73,40,10,24);box(field,0x88574b,63,11,73,43,2,27)
   let wrecked=localAircraft(field,0xad7857);wrecked.position.set(48,1,36);wrecked.rotation.set(.22,1,.25)
  }
- // A glacial stream following the actual height mesh, crossing a steep exposed face.
- let path=[]
- for(let n=0;n<=150;n++){let x=-1580+n*5,z=1080+30*sin(n*.078);path.push(V(x,Math.max(0,height(x,z))+2,z))}
- let river=mesh(scene,new T.TubeGeometry(new T.CatmullRomCurve3(path),220,5,7,false),0x6daebb,0,0,0)
- for(let n=2;n<path.length;n+=3){let p=path[n];if(p.y>3)falls.push(hazeSprite(scene,p.x,p.y+3,p.z,19,0xe6ffff,.66))}
+ landmarks.push(...tarns.map(l=>[l.name,l.x,l.z]))
  buildColumn()
  for(let i=0;i<22;i++){
   let x=820+48*sin(i*2.4),z=810+62*cos(i*1.7),g=group(scene,x,height(x,z),z)
@@ -219,6 +215,11 @@ function wildStart(){
    spd=specs[i-6][3];if(i===9){spd=430;thrust=throttle=1}
    if(i===12){p.set(500,330,1000);thrust=throttle=0}
    if(i===8)throttle=thrust=.5
+  }
+  if($('startAt').value==='tarn'){
+   p.set(2510,sonic?610:385,-309);heading=1.47;look=pitch=bank=gamma=0
+   if(sonic){spd=180;thrust=throttle=.56}
+   if(weather<3){cloudBase=Math.max(cloudBase,3100);environment()}
   }
   if($('startAt').value==='peak'){
    p.set(3220,752,3640);heading=.092;pitch=bank=gamma=0
@@ -414,7 +415,6 @@ function wildFrame(dt,seconds){
  h.m.rotation.z=h.m.userData.flex+Math.sign(h.m.geometry.attributes.position.getX(2100))*mag
  }
  surfaceEffects(seconds);columnStep(seconds)
- for(let [k,m] of falls.entries()){m.material.opacity=.48+.24*sin(seconds*6-k);m.position.y=(m.userData.y??=m.position.y)+.45*sin(seconds*7-k)}
  burns.forEach((g,k)=>{g.visible=(r===6||!r)&&jobTime!==999&&k<8+t*.4;g.scale.y=1+.26*sin(k+seconds*7)})
  stormCells.visible=r===9||!r&&$('mood').value==='6'
  stormCells.position.set(r===9?500:p.x,0,r===9?0:1800-36*t);stormCells.rotation.y=t*.066
@@ -433,7 +433,6 @@ function wildFrame(dt,seconds){
  $('jAction').textContent=i===8?'Release':'Drop '+Math.round(tank*100)+'%'
  $('systems').textContent=cold?(startAtTime>=0?'Starting…':'Start engine'):'SYS · '+(i===12?'Glide':Math.ceil(fuel)+'%')
  $('whReplay').hidden=playing||finished
- $('glassRain').hidden=view!==1||weather<3||replaying
  $('whFlash').style.opacity=view===1?U.flashSky.value*.47:0
  if(!r&&peer?.readyState==='open'&&!replaying)networkStep()
  else if(otherPilot)otherPilot.visible=false
@@ -473,7 +472,7 @@ function networkUI(){
 }
 function setupWild(){
  makeFleet();buildWild();buildHangar();fleetUI();otherPilot=localAircraft(scene,0xf79e28);otherPilot.visible=false
- document.body.insertAdjacentHTML('beforeend','<div id="whOps"><button id="systems">SYS</button><button id="jAction" hidden>Drop</button><button id="whReplay">Replay</button></div><dialog id="whDialog"></dialog><div id="glassRain" hidden></div><div id="whFlash"></div><div id="reviewBar"><button id="reClock"></button><button id="endFilm">Exit replay</button></div>')
+ document.body.insertAdjacentHTML('beforeend','<div id="whOps"><button id="systems">SYS</button><button id="jAction" hidden>Drop</button><button id="whReplay">Replay</button></div><dialog id="whDialog"></dialog><div id="whFlash"></div><div id="reviewBar"><button id="reClock"></button><button id="endFilm">Exit replay</button></div>')
  let style=document.createElement('style')
  style.textContent=`
  #routes,#career,#log{max-height:42vh;overflow:auto;touch-action:pan-y;padding-right:4px;scrollbar-width:thin}
@@ -488,14 +487,12 @@ function setupWild(){
  #whOps button{padding:9px;color:#ffe1a4;font:12px monospace}
  #whOps [hidden],.home #whOps,.complete #whOps,#reviewBar,body.review>*:not(canvas):not(#reviewBar){display:none!important}
  body.review #reviewBar{display:flex!important;top:auto;bottom:5%}
- #glassRain,#whFlash{position:fixed;inset:0;pointer-events:none;overflow:hidden}#whFlash{background:#d7eaff;opacity:0}
- #glassRain i{position:absolute;border:1px solid #fff5;border-radius:80% 50%;box-shadow:inset 1px 2px 3px #e0f2ffaa,1px 1px 3px #08152655;animation:drip linear infinite}
- @keyframes drip{from{transform:translate(0,105vh)}to{transform:translate(8vw,-12vh)}}
+ #whFlash{position:fixed;inset:0;pointer-events:none;overflow:hidden}#whFlash{background:#d7eaff;opacity:0}
+
  @media(max-width:700px){#whOps{top:calc(4% + 59px)}#whOps button{font-size:10px;padding:7px}#career,#routes,#log{max-height:33vh}}
  @media(max-height:500px){#routes,#career,#log{max-height:48vh}#whOps{top:70px}}
  `
  document.head.append(style)
- for(let i=0;i<87;i++)$('glassRain').insertAdjacentHTML('beforeend','<i style="left:'+rand()*100+'%;width:'+(2+rand()*6)+'px;height:'+(4+rand()*11)+'px;animation-duration:'+(1+rand()*6)+'s;animation-delay:-'+rand()*9+'s"></i>')
  $('systems').onclick=()=>cold&&fuel?ignite():systems();$('jAction').onclick=special;$('instant').onclick=$('whReplay').onclick=playback;$('endFilm').onclick=endReplay;$('reClock').onclick=()=>viewShot=(viewShot+1)%3
  const lightCone=new T.SpotLight(0xfff0c5,2,205,.32,.65)
  plane.add(lightCone);lightCone.target=group(plane,0,-5,-40);lightCone.position.set(0,-1,-4);landingBeam=lightCone

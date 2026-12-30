@@ -113,7 +113,27 @@ function windscreen(root,mil,jet){
  gl_Position=projectionMatrix*viewMatrix*w;}`,
  fragmentShader:`varying vec3 wPos,wNormal;varying vec2 st;
  uniform vec3 sun;uniform vec2 sunUV,screen,airDrift;uniform sampler2D etch,refPanel,bankMap,vapor;
- uniform float day,dusk,solarPower,military;
+ uniform float day,dusk,solarPower,military,wetGlass,glassFlow;
+ // Pane-space rivulets with a bright meniscus, dark lower edge and fading trails.
+ float hashDrop(vec2 a){return fract(sin(dot(a,vec2(43.179,89.21)))*17239.73);}
+ vec3 droplets(vec2 uv,float speed){
+  float lane=floor(uv.x);
+  float phase=glassFlow*speed*(.36+.96*hashDrop(vec2(lane,1.)));
+  uv.y+=phase;
+  vec2 id=floor(uv),q=fract(uv)-.5;
+  float seed=hashDrop(id);
+  q.x+=.49*(seed-.5)+.059*sin(phase*2.+id.x+q.y*3.);
+  q.y+=.29*(hashDrop(id.yx+5.)-.5);
+  float size=.047+.098*seed;
+  vec2 pos=q*vec2(1.,.78)/size;
+  float radius=length(pos);
+  float drop=(1.-smoothstep(.83,1.05,radius))*smoothstep(.16,.36,seed);
+  float edge=smoothstep(.52,.98,radius);
+  float shine=exp(-19.*dot(pos-vec2(-.29,.41),pos-vec2(-.29,.41)))+.48*edge*max(0.,-pos.y);
+  float trail=(1.-smoothstep(.015,.043,abs(q.x)))*smoothstep(.0,.18,q.y)*(1.-smoothstep(.2,.48,q.y))*smoothstep(.6,.91,seed);
+  return vec3(shine*drop+.072*trail,drop*(.13+.48*edge)+.12*trail,drop);
+ }
+
  void main(){
  vec3 ray=normalize(wPos-cameraPosition),N=normalize(wNormal);
  vec3 reflected=reflect(ray,N);
@@ -140,7 +160,13 @@ function windscreen(root,mil,jet){
  float halo=exp(-abs(length(ghost*vec2(screen.x/screen.y,1.))-.054)*300.);
  value+=tint*sunVis*(glare*(.8+.47*scratch.r+1.7*scratch.b)+.44*star+glint*.38+.027*halo);
  value+=vec3(.34,.66,.94)*.022*sunVis*exp(-length(ghost)*12.);
- gl_FragColor=vec4(value,.028+edge*.14);
+ float alpha=.028+edge*.14;
+ if(wetGlass>.001){
+  vec3 bead=droplets(st*vec2(116.,28.),1.)+.64*droplets(st*vec2(218.,51.)+7.52,.57);
+  value+=wetGlass*(bead.x*vec3(.81,.93,1.)*(.24+.76*day)+bead.z*environment*.115);
+  alpha=min(.9,alpha+wetGlass*bead.y);
+ }
+ gl_FragColor=vec4(value,alpha);
  }`,blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneMinusSrcAlphaFactor
  })
  const pane=mesh(root,geo,mat,0,0,0)

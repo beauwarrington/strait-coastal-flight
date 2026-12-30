@@ -52,6 +52,33 @@ function flowValue(x,z){
  if(z>315)l=Math.max(l,(1-abs(v+(z-315)*.58-8*sin(z*.058))/w)*clamp((555-z)/60))
  return clamp(l)*clamp((663-z)/70)*clamp((z-68)/18)
 }
+// Axial distance is measured downstream. The same profiles drive water, terrain and tree exclusion.
+const tarns=[
+ {name:'Meridian Lake',x:-1940,z:-1170,y:497,rx:262,rz:166,dir:1,run:1100,lip:650,drop:291},
+ {name:'Emerald Tarn',x:3470,z:-410,y:264,rx:143,rz:193,dir:-1,run:570,lip:333,drop:145}
+]
+function channel(l,u){return l.z+29*sin(u*.016)+16*sin(u*.029+.4)}
+function riverLevel(l,u){
+ let d=Math.max(0,u-l.rx),span=l.run-l.rx
+ return l.y-(l.y-l.drop+8)*d/span-l.drop*clamp((u-l.lip)/39)
+}
+function watershed(x,z,h,f,exclude=false){
+ for(let l of tarns){
+  let u=(x-l.x)*l.dir
+  if(u< -l.rx-135||u>l.run+55||abs(z-l.z)>l.rz+155)continue
+  let r=hypot(u/l.rx,(z-l.z)/l.rz)+.17*(f-.5)+.037*sin(z*.047+x*.024)
+  let shore=l.y+clamp((r-.96)*l.rz*.49,-6,47)
+  let distance=abs(z-channel(l,u))
+  if(exclude){if(r<1.1||u>0&&distance<29)return true;continue}
+  h=mix(h,shore,clamp((1.55-r)*2.9))
+  if(u>0&&distance<111){
+    let bed=riverLevel(l,u)-4+Math.max(0,distance-21)*.72
+    let influence=clamp((111-distance)/66)*clamp((l.run+55-u)/60)*clamp(u/85)
+    h=mix(h,bed,influence)
+  }
+ }
+ return exclude?false:h
+}
 function height(x,z){if(Math.max(abs(x),abs(z))>5800)return -160;
 let n=noise(x/640,z/640),f=noise(x/214,z/214)*.52+noise(x/81,z/81)*.26+noise(x/32,z/32)*.14+noise(x/14,z/14)*.08
 let dist=Math.max(-x-760+sin(z*.003)*235-z*.08,-z-2050+420*cos(x*.003)-x*.37, z-3650-355*sin(x*.003))
@@ -89,6 +116,7 @@ if(x> -1670&&x< -650&&abs(z-1080)<170){
  let bed=248-.085*(x+1580)-182*clamp((x+1240)/24)-.18*Math.max(0,x+1216)
  h=mix(h,bed,clamp(Math.min((x+1670)/90,(-650-x)/80,(125-abs(z-line))/90)))
 }
+h=watershed(x,z,h,f)
 // Caldera, high alpine landing shelf and southern outpost.
 let r=hypot(x-3400,z-2180)
 if(r<980)h=cinder(x-3400,z-2180,r,h)
@@ -125,8 +153,19 @@ function reliefMap(){
  map.needsUpdate=true;return map
 }
 U.reliefMap={value:reliefMap()}
+// Poly Haven, Rob Tuytel, CC0. Aerial Rocks 02, Aerial Grass Rock, Coast Sand 01,
+// Forest Ground 01. 1K albedos from blackmetaltech/grid godot/world3d/tex.
+U.photoReady={value:0};U.packSnow={value:0};U.wetGlass={value:0};U.glassFlow={value:0}
+let loadedSurfaces=0
+for(let id of ['rock','grass','sand','forest']){
+ const texture=new T.TextureLoader().load(id+'.jpg',()=>{
+  if(++loadedSurfaces===4){U.photoReady.value=1;if(typeof menuRendered!=='undefined')menuRendered=false}
+ })
+ texture.wrapS=texture.wrapT=T.RepeatWrapping;texture.anisotropy=4
+ U[id+'Photo']={value:texture}
+}
 const commonSource=`
-uniform vec2 airDrift;uniform float tm,day,dusk,cloud,fog,storm,flashSky;uniform vec3 boltDir;
+uniform float packSnow;uniform vec2 airDrift;uniform float tm,day,dusk,cloud,fog,storm,flashSky;uniform vec3 boltDir;
 uniform vec3 sun;
 uniform sampler2D tex,coast,vapor,reliefMap;
 uniform float base,windSpeed;
@@ -156,13 +195,20 @@ vec3 haze(vec3 c,vec3 ray){
  vec3 air=mix(vec3(.045,.091,.16),mix(vec3(.45,.666,.84),vec3(.96,.714,.515),scatter*dusk),day);
  air=mix(air,horizon(),smoothstep(900.,7400.,rangeM)*.77);
  air+=vec3(.28,.174,.075)*scatter*day;
- return mix(c,air,1.-exp(-thickness));}
+ float mu=max(0.,dot(normalize(ray),sun));
+ float forward=.009/pow(max(.037,1.82-1.8*mu),1.32);
+ air+=day*(1.-cloud*.83)*lightColor()*min(.76,forward)*(.49+.51*dusk);
+ vec3 transmittance=exp(-thickness*vec3(1.17,1.03,.92));
+ return mix(air,c,transmittance);}
 vec2 drift(){return airDrift;}
 float weatherMap(vec2 q){return texture2D(vapor,(q-drift())*.000106).r;}
 float cloudShadow(vec3 x){
-float altitude=base+110.-x.y;
+float altitude=base+165.+cloud*104.-x.y;
 vec2 q=x.xz+sun.xz*max(0.,altitude)/max(.32,sun.y);
-return 1.-.29*day*smoothstep(.62-cloud*.22,.81-cloud*.19,weatherMap(q))*smoothstep(0.,105.,altitude);}
+float mass=weatherMap(q)+cloud*.345-.654;
+float detail=texture2D(vapor,(q-drift())*.00053+tm*.00035).r;
+float mask=smoothstep(-.128,.083,mass+.29*(detail-.46));
+return 1.-(.49-.18*cloud)*day*mask*smoothstep(0.,95.,altitude)*smoothstep(.015,.18,sun.y);}
 `
 // Periodic cellular volumes. Bake rounded lobes and finer billows once, then
 // let the GPU interpolate them continuously in all three spatial dimensions.
@@ -324,6 +370,11 @@ float moon=max(dot(d,normalize(vec3(-.42,.24,-1.))),0.);
 c+=(1.-day)*(1.-b*.85)*(step(.997,n(floor(d.xy*810.)))*.6+vec3(.68,.82,1.)*(.23*pow(moon,80.)+smoothstep(.99972,.99982,moon)));
 }
 vec3 overcast=clouds(mix(c,horizon()*.83,cloud*.23),p-cameraPosition);
+vec3 haloRay=d-sun;
+float flareRay=length(haloRay);
+float streakGlow=exp(-abs(haloRay.y)*185.-flareRay*5.7);
+float vis=day*(1.-.88*cloud)*(1.-texture2D(bankMap,gl_FragCoord.xy/screen).a);
+overcast+=vis*lightColor()*(.44*streakGlow+.21*exp(-flareRay*8.)+.11*exp(-abs(flareRay-.157)*128.));
 float front=fb(d.xz/(v+.18)*3.+tm*.029);
 overcast=mix(overcast,vec3(.051,.079,.112)*(.53+front)+overcast*vec3(.35,.39,.45),storm);
 float az=atan(d.x,-d.z);
@@ -348,7 +399,7 @@ return vec3(dot(sin(phase),vec4(.56,.33,.193,.116)),dot(slope,vec4(.097,-.207,.2
 `
 const waveSource='uniform float tm,windSpeed,cloud;'+swellMath
 let water=shader(seaGrid,'p.y=swell(p.xz).x*(.28+.026*windSpeed+.31*cloud)*(1.-smoothstep(600.,1800.,distance(p.xz,cameraPosition.xz)));',swellMath+`
-uniform vec3 strike;
+uniform mat4 seaMirror;uniform sampler2D mirrorMap;uniform float mirrorWeight;uniform vec3 strike;
 float wave(vec2 q){
 return texture2D(vapor,q*.04+tm*vec2(.006,.012)).r*.7+texture2D(vapor,q*.083-tm*vec2(.012,.026)).r*.3;
 }
@@ -415,7 +466,15 @@ float along=max(0.,dot(toLamp,r));
 float lampMiss=length(toLamp-r*along);
 skyLight+=vec3(1.,.74,.39)*exp(-lampMiss/6.)*2.4;
 
-c=mix(c,mix(skyLight,reflectedCliff,hills),.073+fr*.77)*(.72+.28*occ);
+vec4 projected=seaMirror*vec4(p.x,0.,p.z,1.);
+vec2 uvMirror=.5+.5*projected.xy/max(.001,projected.w);
+uvMirror+=slopes*vec2(.033,.052)+ribbons*.007;
+vec4 mirrored=texture2D(mirrorMap,uvMirror);
+float rimFade=smoothstep(.0,.045,min(min(uvMirror.x,uvMirror.y),1.-max(uvMirror.x,uvMirror.y)));
+float reflected=mirrorWeight*mirrored.a*rimFade;
+vec3 reflectedSky=mix(skyLight,reflectedCliff,hills);
+reflectedSky=mix(reflectedSky,mirrored.rgb,reflected);
+c=mix(c,reflectedSky,.073+fr*.77+reflected*(1.-fr)*.39)*(.72+.28*occ);
 c+=vec3(1.,.84,.63)*(.24*pow(sp,20.)+.59*pow(sp,510.)+1.25*pow(sp,3200.))*(1.-cloud)*occ;
 float breaker=texture2D(vapor,p.xz*.026+ribbons*.028+vec2(.012,-.003)*tm).r;
 float lace=smoothstep(.28,.61,breaker+.16*ribbons.x);
@@ -452,7 +511,7 @@ const canopySize=2048,canopyBytes=new Uint8Array(canopySize**2)
 const canopyMap=new T.DataTexture(canopyBytes,canopySize,canopySize,T.RedFormat)
 canopyMap.generateMipmaps=true;canopyMap.minFilter=T.LinearMipmapLinearFilter;canopyMap.magFilter=T.LinearFilter
 U.canopy={value:canopyMap}
-const landFrag=`uniform sampler2D canopy,melt;varying vec3 norm;uniform vec4 blastLight;
+const landFrag=`uniform float photoReady;uniform sampler2D rockPhoto,grassPhoto,sandPhoto,forestPhoto,canopy,melt;varying vec3 norm;uniform vec4 blastLight;
 void main(){vec3 N=normalize(norm);vec2 q=p.xz+vec2(.4,1.)*p.y;float a=fb(q*.026),b=n(q*.53),h=p.y;
 vec3 grass=mix(vec3(.044,.157,.117),vec3(.58,.64,.315),smoothstep(.27,.8,a));
 float seams=texture2D(vapor,vec2(q.x*.0031+q.y*.001,h*.0031+q.x*.0016+a*.026)).r;
@@ -526,12 +585,39 @@ c*=1.+inland*(.14+.86*cliff)*(.48*(macro.a-.89)+.28*(scree.a-.89)-.18*ravine+.18
 grad+=vec3(scree.r-.5,scree.g-.5,scree.r-.5)*(.24+.29*closeDetail);
 vec3 fn=normalize(N-(grad-N*dot(grad,N))*(.21+.96*cliff)*inland+vec3(bump,0.,(grain-.5)*.16));
 
+// Broad and fine photographic layers share a stable world-space origin.
+float roots=texture2D(canopy,p.xz/11600.+.5).r;
+float rangeToEye=distance(cameraPosition,p);
+if(photoReady>.5){
+ vec3 uvw=p*.0105;
+ vec3 crags=texture2D(rockPhoto,uvw.zy).rgb*axis.x+texture2D(rockPhoto,uvw.xz).rgb*axis.y+texture2D(rockPhoto,uvw.xy).rgb*axis.z;
+ vec3 grassland=texture2D(grassPhoto,p.xz*.019).rgb;
+ vec3 needlesBed=texture2D(forestPhoto,p.zx*.038).rgb;
+ vec3 beach=texture2D(sandPhoto,p.xz*.042).rgb;
+ float finer=1.-smoothstep(36.,235.,rangeToEye);
+ if(rangeToEye<240.){
+  vec3 sub=p*.103;
+  vec3 chips=texture2D(rockPhoto,sub.zy).rgb*axis.x+texture2D(rockPhoto,sub.xz).rgb*axis.y+texture2D(rockPhoto,sub.xy).rgb*axis.z;
+  crags=mix(crags,chips,.54*finer);
+  grassland=mix(grassland,texture2D(grassPhoto,p.zx*.166).rgb,.61*finer);
+  needlesBed=mix(needlesBed,texture2D(forestPhoto,p.xz*.22).rgb,.71*finer);
+  beach=mix(beach,texture2D(sandPhoto,p.zx*.19).rgb,.64*finer);
+ }
+ vec3 meadowBed=mix(grassland*vec3(.69,.92,.74),needlesBed*vec3(.72,.83,.78),roots*.94);
+ vec3 textureColor=mix(meadowBed,crags*vec3(.87,.94,1.),smoothstep(.12,.68,cliff+.21*(a-.48)));
+ textureColor=mix(beach*vec3(1.23,1.16,1.03),textureColor,smoothstep(2.,7.,h+2.*b));
+ float blendWeight=(.72-.27*smoothstep(390.,2450.,rangeToEye))*smoothstep(696.,900.,radius)*(1.-ice);
+ c=mix(c,textureColor*(.69+.56*macro.b+.31*(macro.a-.88)),blendWeight);
+}
+float snowLine=h+89.*(macro.b-.5)+61.*(seams-.5)+52.*(scree.b-.5)-150.*cliff;
+float powder=smoothstep(507.,604.,snowLine+packSnow*391.)*smoothstep(0.,.18,packSnow);
+c=mix(c,vec3(.81,.895,.978)*(.94+.12*scree.b),powder*(1.-smoothstep(0.,.15,length(thermal))));
 float diffuse=max(0.,dot(fn,sun));
 vec3 skylight=mix(vec3(.26,.327,.43),vec3(.51,.603,.685),max(0.,N.y));
 c*=ao*(skylight+diffuse*lightColor()*1.04*shade(p));
 c+=vec3(.014,.029,.041)*(1.-diffuse)*ao;
 vec2 forest=p.xz/11600.+.5;
-float roots=texture2D(canopy,forest).r;
+
 float canopyShade=texture2D(canopy,forest+sun.xz*.00078/max(.48,sun.y)).r;
 c*=1.-.38*roots-.26*canopyShade;
 c+=vec3(.01,.039,.029)*roots;
@@ -589,7 +675,7 @@ let {size,res,cx,cz,pos}=g,u=((x-cx)/size+.5)*res,v=((z-cz)/size+.5)*res
 if(u<0||v<0||u>=res||v>=res)return -300
 let a=floor(u),b=floor(v),k=b*(res+1)+a,x1=u-a,z1=v-b
 return (1-x1-z1>=0?pos.getY(k)*(1-x1-z1):pos.getY(k+res+2)*(x1+z1-1))+pos.getY(k+1)*Math.min(x1,1-z1)+pos.getY(k+res+1)*Math.min(z1,1-x1)}
-const woodland=new Map()
+const groves=new Map(),woodland=new Map()
 let treeCount=0
 for(let i=0;i<430000;i++){
 let x=rand()*9300-4800,z=rand()*9120-4690
@@ -598,7 +684,7 @@ if(i<1550){x=247+rand()*320-160;z=200+rand()*330-165}
 if(abs(x-1110)<95&&abs(z-2860)<335||abs(x+1950)<95&&abs(z-1200)<325||hypot(x-3400,z-2180)<745||settled(x,z)||abs(x)<175&&abs(z+1050)<950||abs(x-777)<100&&abs(z+665)<165||hypot(x-247,z-200)<33)continue
 let g=groundMeshes[0],local=groundMeshes[1]
 let y=Math.max(surfaceY(g,x,z),surfaceY(local,x,z))
-if(y<6||y>595||noise(x/170,z/170)+noise(x/42,z/42)*.35<.43+(y/730)**3)continue
+if(watershed(x,z,0,.5,true)||x>-1590&&x< -705&&abs(z-1080-30*sin((x+1580)*.0156))<21||y<6||y>595||noise(x/170,z/170)+noise(x/42,z/42)*.35<.43+(y/730)**3)continue
 let slope=hypot(surfaceY(g,x+6,z)-surfaceY(g,x-6,z),surfaceY(g,x,z+6)-surfaceY(g,x,z-6))
 if(slope>16)continue
 let h=(7+rand()*14)*(1-.34*clamp(y/640))
@@ -676,11 +762,14 @@ if(leaf.a<.34)discard;
 float light=.46+.48*st.y+.49*max(0.,branchSun);
 vec3 c=mix(vec3(.23,.156,.096),pine,smoothstep(.126,.22,st.y))*light*(.49+1.08*leaf.r);
 c+=vec3(.13,.115,.036)*pow(leaf.r,3.)*max(0.,branchSun);
+float frost=smoothstep(485.,632.,p.y+packSnow*385.+leaf.r*78.)*smoothstep(.0,.2,packSnow);
+c=mix(c,vec3(.69,.81,.91)*light,frost*smoothstep(.33,.76,leaf.r));
 vec3 firelight=vec3(1.,.365,.059)*blastLight.w*exp(-length(p-blastLight.xyz)*.053);
 gl_FragColor=vec4(clouds(haze(firelight+c*(1.-.53*storm+flashSky)*cloudShadow(p)*lightColor()*(.18+.88*day),p-cameraPosition),p-cameraPosition),1.);
 }`})
 let obj=new T.Object3D
-for(let batch of woodland.values()){
+for(let [cell,batch] of woodland){
+ groves.set(cell,new Float32Array(batch))
 let trees=new T.InstancedMesh(fir,needles,batch.length/6)
 for(let j=0;j<batch.length;j+=6){
 let x=batch[j],y=batch[j+1],z=batch[j+2],h=batch[j+3],r=batch[j+4],b=batch[j+5]

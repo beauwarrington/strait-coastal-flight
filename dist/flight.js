@@ -4,14 +4,14 @@ $('viewBtn').innerHTML=icon('<path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12"
 $('help').innerHTML=icon('<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.6 2.6 0 1 1 4 2.2Q12 12 12 14m0 3v.1"/>')
 const panel=$('panel'),fly=$('fly'),power=$('power'),stick=$('stick')
 let cloudBase=1150,playing=false,fast=false,crash=false,time=16.75,weather=0,wind=6,turb=5,visibility=85,heading=0,pitch=0,bank=0,spd=0,throttle=.68,vertical=0,t=0,view=0,keys={},sx=0,sy=0,look=.035,tilt=0,drag=null,audio,volume=54,engine,muted=false,notifyTimer
-const names=['Cessna 172','Charter Jet','Concorde','Floatplane','Stunt Biplane','Fighter Jet'],conditions=['Clear','Cloudy','Fog','Rain','Storm']
+const names=['Cessna 172','Charter Jet','Concorde','Floatplane','Stunt Biplane','Fighter Jet'],conditions=['Clear','Cloudy','Fog','Rain','Storm','Snowstorm']
 function message(s){$('note').innerText=s;clearTimeout(notifyTimer);notifyTimer=setTimeout(()=>$('note').innerText='',2600)}
 function environment(){resetStorm();U.storm.value=+(weather===4);windNow=wind;
-let a=(time-6)*PI/12,b=clamp(sin(a)*3+.25),d=clamp(1.2-sin(a)*2)*b,c=[.17,.81,.67,.97,1][weather],f=.00012+(100-visibility)*.000006+[0,.00014,.0015,.00055,.00085][weather]
+let a=(time-6)*PI/12,b=clamp(sin(a)*3+.25),d=clamp(1.2-sin(a)*2)*b,c=[.17,.81,.67,.97,1,.94][weather],f=.00012+(100-visibility)*.000006+[0,.00014,.0015,.00055,.00085,.00115][weather]
 U.base.value=cloudBase/3.281;U.windSpeed.value=wind;U.sun.value.set(-cos(a)*.66,sin(a),-.8).normalize();U.day.value=b*(1-c*.32);U.dusk.value=d;U.cloud.value=c;U.fog.value=f
 light.position.copy(U.sun.value).multiplyScalar(100);light.color.setRGB(1,.94-.42*d,.86-.57*d);light.intensity=b*2.83*(1-c*.8);hemi.intensity=.36+1.27*b*(1-.42*c)
 scene.fog.color.setRGB(.02+.58*b,.035+.7*b-.25*d,.07+.76*b-.5*d);scene.fog.density=f*.73
-rain.visible=weather>=3
+rain.visible=(weather===3||weather===4)
 $('weather').innerHTML=(weather?path('M7 19a5 5 0 0 1-1-10 6 6 0 0 1 12 1 4.5 4.5 0 0 1 0 9Z'):sunIcon)+'<span>'+conditions[weather]+'　'+clock()+'</span>'}
 function clock(){return String(floor(time)).padStart(2,'0')+':'+String(Math.round(time%1*60)).padStart(2,'0')}
 function pause(on){if(on)silenceTower();stopPreview();if(on)quietVoice();playing=!on;document.body.classList.toggle('active',playing);fly.innerHTML=playing?path('M8 5v14m8-14v14')+'Pause':(crash?'Try again':t?'Resume':'Start flight')+path('M4 12h16m-7-7 7 7-7 7');panel.innerHTML='';sx=sy=0;stick.firstChild.style.transform='';keys={}}
@@ -26,7 +26,7 @@ $('craft').onclick=()=>{openMenu('Aircraft',choices(names,chosenPlane)+'<p>Compl
 $('weather').onclick=()=>{let controls=[['Time of day',time,23.75,.25,clock()],['Crosswind',wind,40,1,wind+' kt'],['Turbulence',turb,100,1,turb+'%'],['Visibility',visibility,100,1,visibility+'%'],['Cloud base',cloudBase,4000,50,cloudBase+' ft']]
 openMenu('Conditions','<label>Weather</label>'+choices(conditions,weather)+controls.map(([name,v,max,step,txt],i)=>'<label>'+name+'<output>'+txt+'</output></label><input type="range" aria-label="'+name+'" min="'+(i===4?500:0)+'" max="'+max+'" step="'+step+'" value="'+v+'">').join('')+'<button id="cloudFlight" style="margin-top:14px">Fly above clouds</button>')
 if($('cloudFlight'))$('cloudFlight').onclick=()=>{reset();if(sonic){spd=275;throttle=thrust=1;heading=PI/2}plane.position.y=U.base.value+225+U.cloud.value*160+125;look=.14;tilt=.33;bank=.08;message('Above the clouds · Start flight, then pitch down to descend')}
-panel.querySelectorAll('[data-choice]').forEach(b=>b.onclick=()=>{weather=+b.dataset.choice;if(weather===4){wind=36;turb=84;cloudBase=780}else if(wind>=32){wind=6;turb=5;cloudBase=1150}panel.innerHTML="";panel.querySelectorAll('[data-choice]').forEach(el=>el.classList.toggle('selected',el===b));environment()})
+panel.querySelectorAll('[data-choice]').forEach(b=>b.onclick=()=>{let wasSnow=weather===5;weather=+b.dataset.choice;if(weather===4){wind=36;turb=84;cloudBase=780}else if(weather===5){wind=23;turb=37;cloudBase=1550}else if(wind>=32||wasSnow){wind=6;turb=5;cloudBase=1150}panel.innerHTML="";panel.querySelectorAll('[data-choice]').forEach(el=>el.classList.toggle('selected',el===b));environment()})
 panel.querySelectorAll('input').forEach((el,i)=>el.oninput=()=>{let v=+el.value;if(i===0)time=v;if(i===1)wind=v;if(i===2)turb=v;if(i===3)visibility=v;if(i===4)cloudBase=v;el.previousSibling.firstElementChild.innerText=i===0?clock():v+(i===1?' kt':i===4?' ft':'%');environment()})}
 $('help').onclick=()=>{openMenu('Flight controls','<p>↑ / W · Nose down<br>↓ / S · Nose up<br>← → / A D · Bank to turn<br>M · Navigation map<br>P · Scenic view · Tap to exit<br>G · Landing gear　 B · Hold brakes<br>H · Toggle carrier hook<br>X · Biplane smoke<br>T · Contact tower<br>Q / E · Rudder left / right<br>[ / ] · Retract / extend flaps<br>, / . · Trim nose down / up<br>Shift / + · Increase throttle<br>Ctrl / − · Reduce throttle<br>C · Cockpit / chase　 Space · Pause<br>R · Restart　 L · Practice landing</p><p>Drag to look around. In the cockpit, press F or tap the dial icon for a closer view. On touchscreens, pull the left stick down to climb. Use the right slider for power. Pause to change planes. Runway 36 lies due north. Land on 36 heading north or 18 heading south. Keep wings nearly level, descend below 900 ft/min and aim for 70 kt in the Cessna or 125 kt in the jet. Practice sets calm winds and assists until you steer or adjust power.</p><label>Sound level <output id="volText">'+volume+'%</output></label><input id="vol" type="range" aria-label="Sound level" value="'+volume+'"><button id="audition" style="width:100%;margin:8px 0">Test landing callouts</button><div class="row"><button id="approach">Practice landing</button><button id="restart">Restart flight</button></div>');if($('vol'))$('vol').oninput=e=>{volume=+e.target.value;$('volText').innerText=volume+'%';if(muted&&volume)$('sound').click()};if($('restart')){$('audition').onclick=previewCallouts;$('restart').onclick=()=>dispatch(mission);$('approach').onclick=finalApproach}}
 function camera(){clack();zoomSeat=false;view=(view+1)%3;look=0;tilt=0;message(['Chase view','Cockpit','Wide view'][view])}
@@ -239,11 +239,11 @@ else{cam.position.addScaledVector(V(-sin(angle)*cos(elev),sin(elev),cos(angle)*c
 cabinCamera(now,dt);flightLens(dt);deckShake();groundShake();
 if(atHome)previewCamera();wildFrame(dt,seconds);trackShadow();sceneryStep(dt);navigation(dt)
 if(crash&&!replaying)burn(dt);sky.position.copy(cam.position);water.position.x=cam.position.x;water.position.z=cam.position.z;beam.rotation.y=seconds*.88;U.tm.value=seconds
-rain.visible=weather>=3&&cam.position.y<U.base.value+275;if(rain.visible){rain.position.copy(cam.position);rain.rotation.z=weather===4?-.52:0;let a=rainGeo.attributes.position;for(let i=0;i<a.count;i+=2){let y=a.getY(i)-dt*(weather===4?54:34);if(y< -35)y+=70;a.setY(i,y);a.setY(i+1,y+.86)}a.needsUpdate=true}
+rain.visible=(weather===3||weather===4)&&cam.position.y<U.base.value+275;if(rain.visible){rain.position.copy(cam.position);rain.rotation.z=weather===4?-.52:0;let a=rainGeo.attributes.position;for(let i=0;i<a.count;i+=2){let y=a.getY(i)-dt*(weather===4?54:34);if(y< -35)y+=70;a.setY(i,y);a.setY(i+1,y+.86)}a.needsUpdate=true}
 let q=cam.position,high=clamp((q.y-U.base.value)/(225+U.cloud.value*160))
 let density=clamp((.09+U.cloud.value*.40)*sin(PI*high))
 scene.fog.density=U.fog.value*.73+.007*density
-if(now-prev>120){hud();prev=now}effects(seconds,dt);renderClouds();glazingStep(dt);renderer.render(scene,cam);if(atHome)$('boot').classList.add('ready');requestAnimationFrame(frame)}
+if(now-prev>120){hud();prev=now}effects(seconds,dt);renderClouds();glazingStep(dt);alpineFrame(dt);renderer.render(scene,cam);if(atHome)$('boot').classList.add('ready');requestAnimationFrame(frame)}
 setupWild();selectFeel();audioIcon();setupDispatch();setupRelease();hud();requestAnimationFrame(frame)
 
 $('com').onclick=requestTower;addEventListener('resize',()=>menuRendered=false)
