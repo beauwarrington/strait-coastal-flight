@@ -30,7 +30,7 @@ function landingScore(){
  const {sink,x,z,angle,knots}=landingData
  const parts=[Math.round(400*clamp(1-sink/5)),Math.round(250*clamp(1-abs(x)/26)),Math.round(200*clamp(1-abs(z+520)/260)),Math.round(100*clamp(1-angle/19)),Math.round(50*clamp(1-abs(knots-70)/24))]
  let score=parts.reduce((a,b)=>a+b,0),record=!logbook.scores.length||score>logbook.scores[0]
- logbook.scores.push(score);logbook.scores.sort((a,b)=>b-a);logbook.scores.length=Math.min(5,logbook.scores.length)
+ finalScore=score;logbook.scores.push(score);logbook.scores.sort((a,b)=>b-a);logbook.scores.length=Math.min(5,logbook.scores.length)
  savePilot();pilotUI()
  finishMission(true,(record?'New personal best':'Touchdown')+' · '+score+' / 1000\n'+Math.round(sink*196.85)+' ft/min   ·   '+abs(x).toFixed(1)+' m off center   ·   '+Math.round(knots)+' kt\nSoftness '+parts[0]+'   Line '+parts[1]+'   Zone '+parts[2]+'\nHeading '+parts[3]+'   Speed '+parts[4]+'\n'+$('scores').textContent)
 }
@@ -138,7 +138,7 @@ function extrasReset(){
  for(let p of smokeTrail.children)p.visible=false
 }
 function extraFlight(){
- for(let spin of spinners)spin.rotation.z=t*87
+
  if(chosenPlane===5){
   
   for(let core of turbineGlow)core.opacity=.09+.23*thrust+.64*clamp((thrust-.84)*7)+.038*sin(57*t)
@@ -159,7 +159,7 @@ function taxiWater(dt){
  let p=plane.position
  if(height(p.x+sin(heading)*spd*dt,p.z-cos(heading)*spd*dt)<-.5){p.x+=sin(heading)*spd*dt;p.z-=cos(heading)*spd*dt}else spd=0
  p.y=1.59+.11*sin(t*3.1);bank*=exp(-dt*5);pitch*=exp(-dt*3)
- if(!spd){pause(true);message('On the water · Fly again');fly.textContent='Fly again'}
+ if(!spd){pause(true);message('On the water · Fly again'+payLanding('Water'));fly.textContent='Fly again'}
 }
 // Seaside houses face the water, with a separate promenade and beach.
 const walkers=[],village=group(scene),[block,completeTowns]=scenery(village)

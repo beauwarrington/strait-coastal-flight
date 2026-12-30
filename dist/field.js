@@ -110,11 +110,13 @@ function startInfo(){
 function groundRun(dt,up,steer){
  let p=plane.position,vr=vRotate[chosenPlane],brake=brakeHeld||keys.KeyB
  thrust=mix(thrust,throttle,1-exp(-dt*(responses[chosenPlane][3]*1.48)))
- let ratio=spd/vr,drive=envelope[chosenPlane][4]*engineGain()
- let resistance=waterStart?.36+.64*sin(PI*clamp(ratio))**2:.195
- spd=Math.max(0,spd+dt*(drive*thrust-resistance-.37*ratio*ratio-(brake?12:0)))
+ let ratio=spd/vr,drive=envelope[chosenPlane][4]*engineGain()*powerFactor()/weightFactor(chosenPlane)
+ let bearing=.195+.075*clamp(ratio)+.038*abs(steer)
+ let resistance=waterStart?.36+.64*sin(PI*clamp(ratio))**2:bearing
+ let grip=weather===5?.57:weather>=3?.77:1
+ spd=Math.max(0,spd+dt*(drive*thrust-resistance-.37*ratio*ratio-(brake?14*grip:0)))
  let steerMax=.26/(1+ratio*4)
- yawRate=mix(yawRate,steer*steerMax*clamp(spd/4),1-exp(-dt*4))
+ yawRate=mix(yawRate,steer*steerMax*clamp(spd/4)*grip,1-exp(-dt*4))
  heading+=yawRate*dt
  p.x+=sin(heading)*spd*dt;p.z-=cos(heading)*spd*dt
  p.y=waterStart?1.59+.13*clamp(ratio)+.045*sin(5*t):deck+clearance()+.009*sin(p.z*2)*clamp(ratio)

@@ -131,6 +131,7 @@ function setupRelease(){
    other.setAttribute('aria-pressed',String(other===b));$(other.dataset.mode).hidden=other!==b
   }
   garageOpen=false;bayView=0;refreshBook();careerUI()
+  if(b.dataset.mode==='credits'){refreshWallet();$('crResult').textContent=''}
  }
  for(let step of [-1,1])$(step<0?'prevPlane':'nextPlane').onclick=()=>{
   if(careerMode){$(step<0?'backJet':'upJet').click();return}let n=chosenPlane;do{n=(n+14+step)%14}while(!available(n))

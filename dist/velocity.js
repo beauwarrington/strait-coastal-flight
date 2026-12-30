@@ -30,7 +30,7 @@ function ratedSpeed(i,h){
 function speedModel(){return mission===0||mission===17||mission===7||mission===16||mission===9}
 // Level-flight equilibrium is set by thrust and drag, not a HUD multiplier.
 // Boost comes on progressively through the last part of the throttle travel.
-function excessPower(flap,loss){
+function excessPower(flap,loss,turnDrag=.13*Math.max(0,loadG*loadG-1),wave=0){
  let i=chosenPlane,h=plane.position.y,limit=ratedSpeed(i,h),r=spd/limit
  let power=thrust*powerFactor()
  if(sonic)power*=.65+.35*clamp((thrust-.79)/.21)
@@ -43,7 +43,7 @@ function excessPower(flap,loss){
  if(retractable())dirty+=gearPos*(.24+2.67*r*r)
  if(i===10)dirty+=.28*tank
  // Keep the established low-energy glide and flare speeds reachable.
- return aero-dirty-podDrag()*r*r-.13*Math.max(0,loadG*loadG-1)-.14*abs(aileron)-.19*abs(rudder)-9.81*sin(gamma)
+ return aero/weightFactor(i)-dirty-podDrag()*r*r-turnDrag-wave-.14*abs(aileron)-.19*abs(rudder)-9.81*sin(gamma)
 }
 function advanceSpeed(dt,net){
  const max=ratedSpeed(chosenPlane,plane.position.y)
@@ -76,7 +76,8 @@ function setupSpeed(){
  }
  previousSpeed=spd
  if(i===8)heliCruise=spd
- if(!sonic&&i!==8&&i!==12){
+ trimSpawn()
+ if(!dynamicFlight()&&!sonic&&i!==8&&i!==12){
   let trimSpeed=specs[i-6]?.[3]||(fast?119:54)
   let pressure=exp(-Math.max(p.y,0)/9600)*(spd/trimSpeed)**2
   pitch=clamp((1/Math.max(.18,pressure)-1)/(fast?14.5:15.7),-.055,.16)

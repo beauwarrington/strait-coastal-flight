@@ -33,13 +33,13 @@ function camera(){clack();zoomSeat=false;view=(view+1)%3;look=0;tilt=0;message([
 $('viewBtn').onclick=camera
 function audioIcon(){$('sound').innerHTML=path('M3 9h4l5-4v14l-5-4H3Z '+(muted?'M16 9l6 6m0-6-6 6':'M16 9q3 3 0 6m3-9q6 6 0 12'))}
 $('sound').onclick=()=>{readyAudio();if(audio)audio.resume();muted=!muted;if(muted){silenceTower();quietVoice();}else clack();audioIcon();message(muted?'Sound off':playing?'Sound on':'Sound on · Starts with flight')}
-onkeydown=e=>{if(wildKeys(e)||atHome||finished)return;if(e.code==='KeyP'||photo&&e.code==='Escape'){if(!e.repeat)toggleScenic();return}if(photo)return;if(e.code==='KeyM'||mapActive&&['Escape','Space'].includes(e.code)){e.preventDefault();if(!e.repeat)openChart();return}if(mapActive)return;if(mission&&e.code==='KeyL')return;if(e.target.tagName==='INPUT'&&panel.contains(e.target))return;let k=e.code;if(k==='KeyZ'&&playing){e.preventDefault();if(e.repeat)return}
+onkeydown=e=>{if(e.target.id==='crCode')return;if(wildKeys(e)||atHome||finished)return;if(e.code==='KeyP'||photo&&e.code==='Escape'){if(!e.repeat)toggleScenic();return}if(photo)return;if(e.code==='KeyM'||mapActive&&['Escape','Space'].includes(e.code)){e.preventDefault();if(!e.repeat)openChart();return}if(mapActive)return;if(mission&&e.code==='KeyL')return;if(e.target.tagName==='INPUT'&&panel.contains(e.target))return;let k=e.code;if(k==='KeyZ'&&playing){e.preventDefault();if(e.repeat)return}
 if(k==='KeyX'&&!e.repeat&&chosenPlane===4)showSmoke(!smoking);if(k==='KeyG'&&!e.repeat)toggleGear();if(k==='KeyH'&&!e.repeat)switchHook();if(k==='KeyT'&&!e.repeat)requestTower();if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ControlLeft','ShiftLeft'].includes(k))e.preventDefault();if(!e.repeat){if(k==='BracketLeft')adjustFlaps(-1);if(k==='BracketRight')adjustFlaps(1);if(k==='Comma')adjustTrim(-1);if(k==='Period')adjustTrim(1);if(k==='Space')toggle();if(k==='KeyC')camera();if(k==='KeyF'&&view===1)focusDials();if(k==='KeyR')dispatch(mission);if(k==='KeyL')finalApproach();if(k==='Escape'&&playing)pause(true)}keys[k]=1}
 onkeyup=e=>keys[e.code]=0;onblur=()=>{if(playing)pause(true);brakeHeld=false;pedal=0}
 stick.onpointerdown=e=>{stick.setPointerCapture(e.pointerId);stick.onpointermove(e)}
 stick.onpointermove=e=>{if(!stick.hasPointerCapture(e.pointerId))return;let r=stick.getBoundingClientRect();sx=clamp((e.clientX-r.x-r.width/2)/(r.width*.39),-1,1);sy=clamp((e.clientY-r.y-r.height/2)/(r.height*.39),-1,1);stick.firstChild.style.transform='translate('+sx*34+'px,'+sy*34+'px)'}
 stick.onlostpointercapture=()=>{sx=sy=0;stick.firstChild.style.transform=''}
-power.oninput=()=>{practice=false;throttle=power.value/100}
+power.oninput=()=>{if(!onRoll&&!landed)pilotTime+=.08;practice=false;throttle=power.value/100}
 let surface=renderer.domElement
 function focusDials(){zoomSeat=!zoomSeat;look=tilt=0;clack()}
 $('inspect').onclick=focusDials
@@ -51,7 +51,7 @@ let flapStep=0,flaps=0,trimDeg=0,pedal=0,slip=0,gamma=0,rollRate=0,pitchRate=0,t
 const rad=PI/180
 let yawRate=0,loadG=1,aoa=0
 function configureFlight(){
- cameraPrimed=false;lastBuffet=-20;resetRush();resetPods();
+ cameraPrimed=false;lastBuffet=-20;resetAero();resetRush();resetPods();
  yawRate=aoa=0;loadG=1;arrivalSent=trafficSent=false;towerLast=-100
  document.body.classList.remove('crashReplay')
 
@@ -83,6 +83,7 @@ for(let dir of [-1,1]){
 function physics(dt){
  t+=dt;rumbling*=exp(-dt*1.35)
  if(dt<=0)return
+ if(!mission&&!practice&&!landed&&!onRoll&&(abs(sx)+abs(sy)+abs(pedal)>.07||keys.ArrowUp||keys.ArrowDown||keys.ArrowLeft||keys.ArrowRight||keys.KeyA||keys.KeyD||keys.KeyW||keys.KeyS||keys.KeyQ||keys.KeyE||keys.ShiftLeft||keys.ControlLeft))pilotTime+=dt
  if(wildPhysics(dt))return;
  if(landed){if(splashdown)taxiWater(dt);else rollout(dt);return}
  let k=(a,b)=>keys[a]||keys[b]||0
@@ -233,14 +234,14 @@ function frame(now){
  if(!atHome&&playing&&selectedQuality==='auto')adaptQuality(now-last);let dt=clamp((now-last)*.001,0,.25);last=now;let seconds=now*.001
 if(atHome){bank=careerMode?0:-.175;gearPos=+careerMode;plane.position.set(-326,210,-176);pitch=careerMode?0:.025;heading=0;}if(playing&&!replaying){if(!drag){look*=exp(-dt*1.45);tilt*=exp(-dt*2)}let steps=Math.max(1,Math.ceil(dt*100));for(let i=0;i<steps&&playing;i++)physics(dt/steps)}
 atmosphereStep();supersonic();coastalActivity();extraFlight();deckFrame();gearFrame();islandLife(dt);if(audio)engine()
-for(let pivot of rudderPivots)pivot.rotation.y=rudder*.52;moveSurfaces();plane.rotation.set(pitch,-heading,-bank,'YXZ');prop.rotation.z=cold?0:seconds*57;strobe.visible=seconds%1.4<.17
+for(let pivot of rudderPivots)pivot.rotation.y=rudder*.52;plane.rotation.set(pitch,-heading,-bank,'YXZ');strobe.visible=seconds%1.4<.17
 plane.visible=!crash&&view!==1
 let scale=(sonic?1.55:fast?1.44:1)*Math.max(1,1.44/cam.aspect)*(view===2?2:1),angle=heading+look,elev=.27+tilt-pitch*.82
 cam.position.copy(plane.position)
 if(view===1){cam.rotation.set(pitch-.136,-heading,-bank,'YXZ')}
 else{cam.position.addScaledVector(V(-sin(angle)*cos(elev),sin(elev),cos(angle)*cos(elev)),scale*16.6);cam.rotation.set(-elev+.112,-angle,-bank*.18,'YXZ')}
 cabinCamera(now,dt);flightLens(dt);speedCamera(dt);deckShake();groundShake();
-wildFrame(dt,seconds);if(atHome&&careerMode)standAircraft();if(atHome)previewCamera();trackShadow();havenFrame(dt,seconds);sceneryStep(dt);navigation(dt)
+wildFrame(dt,seconds);animateAirframes(dt);if(atHome&&careerMode)standAircraft();if(atHome)previewCamera();trackShadow();havenFrame(dt,seconds);sceneryStep(dt);navigation(dt)
 if(crash&&!replaying)burn(dt);sky.position.copy(cam.position);water.position.x=cam.position.x;water.position.z=cam.position.z;beam.rotation.y=seconds*.88;U.tm.value=seconds
 rain.visible=(weather===3||weather===4)&&cam.position.y<U.base.value+275;if(rain.visible){rain.position.copy(cam.position);rain.rotation.z=weather===4?-.52:0;let a=rainGeo.attributes.position;for(let i=0;i<a.count;i+=2){let y=a.getY(i)-dt*(weather===4?54:34);if(y< -35)y+=70;a.setY(i,y);a.setY(i+1,y+.86)}a.needsUpdate=true}
 let q=cam.position,high=clamp((q.y-U.base.value)/(225+U.cloud.value*160))
@@ -260,6 +261,6 @@ if(now-prev>120){hud();prev=now}effects(seconds,dt);cam.updateMatrixWorld();flig
   renderClouds();glazingStep(dt);alpineFrame(dt);renderer.render(scene,cam);exposeMotion()
  }
  if(atHome)$('boot').classList.add('ready');requestAnimationFrame(frame)}
-setupWild();setupGarage();const flightFX=installFlightFX();selectFeel();audioIcon();setupDispatch();setupRelease();hud();requestAnimationFrame(frame)
+setupWild();setupGarage();buildAirframes();const flightFX=installFlightFX();selectFeel();audioIcon();setupDispatch();setupRelease();setupWallet();hud();requestAnimationFrame(frame)
 
 $('com').onclick=requestTower;addEventListener('resize',()=>menuRendered=false)

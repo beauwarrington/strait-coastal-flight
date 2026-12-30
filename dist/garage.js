@@ -81,7 +81,7 @@ function garagePanel(i){
  '<div id="gInfo"></div><div class="gActions"><button id="factoryPaint">Reset paint</button><button id="gUse"></button></div></div>'
  const refresh=()=>{
   let [name,price,desc]=packs[preview],have=cfg.bought.includes(preview),canBuy=pilot.credits>=price
-  $('cash').textContent=pilot.credits+' CR'
+  $('cash').textContent=cr(pilot.credits)
   $('namebase').textContent=fleetPaints[pilot.paint[i]||0]
   $('nameaccent').textContent=fleetPaints[cfg.accent]
   $('gInfo').textContent=desc+(m&&preview?' · Refills on restart':'')
@@ -109,7 +109,7 @@ function garagePanel(i){
    }
    if(!cfg.bought.includes(preview)){
     if(pilot.credits<price)return
-    pilot.credits-=price;cfg.bought.push(preview)
+    if(!postCredits(-price,names[i]+' · '+name))return;cfg.bought.push(preview)
    }
    cfg.pack=preview;saveWild();refresh()
   }

@@ -122,7 +122,7 @@ if(shoulder&&y<=ground+base+.035&&vertical<=(chosenPlane===8?0:.3)){
  rollPitch=pitch;rollBank=bank;settleSpeed=sink;sideSpeed=lateral
  belly=retractable()&&gearPos<.985;rough=!strip
  bounceSpeed=belly?0:Math.max(0,sink-2.5)*.54;bounceHeight=0
- landed=true;practice=false;plane.position.y=ground+base;vertical=throttle=0;power.value=0;radioFeet=0
+ if(practice)paidLanding=true;landed=true;practice=false;plane.position.y=ground+base;vertical=throttle=0;power.value=0;radioFeet=0
  cueText((dynamicFlight()&&feel==='manual'&&!belly?'HOLD B TO BRAKE · POWER FOR TOUCH AND GO':belly?'GEAR-UP SLIDE':rough?'GRASS SHOULDER':sink>3.8?'FIRM TOUCHDOWN':'TOUCHDOWN')+'  ·  RWY '+runwayEnd,2300)
  tone(110,37,.43,.1+.033*sink);tone(1030,289,.24,.064,.028,'triangle');return true
 }
@@ -160,7 +160,7 @@ function rollout(dt){
  let braking=belly?5.8:rough?3.8:clamp(spd*spd/Math.max(5,2*(distance-55)),fast?2.8:1.72,5.7)
  let manualStop=dynamicFlight()&&feel==='manual'
  if(dynamicFlight()){
-  let grip=weather>=3?.76:1
+  let grip=weather===5?.57:weather>=3?.76:1
   brakePressure=spring(brakePressure,brakeHeld||keys.KeyB?1:0,6,dt)
   if(manualStop&&!rough&&!belly)braking=.28
   braking=mix(braking,6.4*grip,brakePressure)
@@ -189,10 +189,10 @@ function rollout(dt){
   else $('note').innerText='Runway excursion · Try again';return
  }
  if(spd<.4){
-  if(!belly&&!rough){civilPay();book.landings++;saveBook()}
+  let earned='';if(!belly&&!rough){earned=payLanding('North Haven');book.landings++;saveBook()}
   spd=0
   if(mission){if(belly||rough)finishMission(false,belly?'Gear-up landing':'Stopped off the runway');else missionStep();return}
-  pause(true);ding();$('note').innerText=(belly?'Gear-up landing':rough?'Stopped on grass':'Landed')+' · North Haven, runway '+runwayEnd;fly.innerText='Fly again'
+  pause(true);ding();$('note').innerText=(belly?'Gear-up landing':rough?'Stopped on grass':'Landed')+' · North Haven, runway '+runwayEnd+earned;fly.innerText='Fly again'
  }
 }
 function groundShake(){

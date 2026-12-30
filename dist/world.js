@@ -852,33 +852,10 @@ function loft(g,sections,col){let v=[],idx=[]
 sections.forEach(([z,w,h,y],i)=>{for(let j=0;j<80;j++){let a=j*PI/40;v.push(w*cos(a),y+h*sin(a),z);let k=i*80+j,l=i*80+(j+1)%80;if(i)idx.push(k,k-80,l,l,k-80,l-80)}})
 let geo=new T.BufferGeometry;geo.setAttribute('position',new T.Float32BufferAttribute(v,3));geo.setIndex(idx);geo.computeVertexNormals();return mesh(g,geo,col,0,0,0)}
 function fin(g,c,pts,w){let s=new T.Shape;pts.forEach(([z,y],i)=>i?s.lineTo(-z,y):s.moveTo(-z,y));s.closePath();let m=mesh(g,new T.ExtrudeGeometry(s,{depth:w,bevelSize:.015,bevelThickness:.015,bevelSegments:2}),c,-w/2,0,0);m.rotation.y=PI/2;return m}
-const hinges=[]
-function moveSurfaces(){
- for(let h of hinges){
-  let {m,source,angle}=h,a=angle()
-  if(abs(a-h.last)<.001)continue
-  h.last=a
-  let pos=m.geometry.attributes.position
-  for(let [i,x,y,z,offset] of source)pos.setXYZ(i,x,y-offset*sin(a),z+offset*(cos(a)-1))
-  pos.needsUpdate=true;m.geometry.computeVertexNormals()
- }
-}
 function wing(g,c,base,tip,a,b,chord,end,up=0,thick=.12){let geo=new T.BufferGeometry,vs=[],ix=[]
 for(let i=0;i<=32;i++){let t=i/32;for(let j=0;j<64;j++){let r=j*PI/32;vs.push(mix(base,tip,t),up*t+sin(r)*thick*(1-.55*t)*(1-.33*cos(r)),mix(a,b,t)+cos(r)*mix(chord,end,t)*.5);let k=i*64+j,l=i*64+(j+1)%64;if(i)ix.push(k,l,k-64,l,l-64,k-64)}}
 geo.setAttribute('position',new T.Float32BufferAttribute(vs,3));geo.setIndex(ix);if(tip<0){for(let i=0;i<ix.length;i+=3){let a=ix[i];ix[i]=ix[i+1];ix[i+1]=a}geo.setIndex(ix)}geo.computeVertexNormals();let m=mesh(g,geo,c,0,0,0);m.material.side=T.DoubleSide
-if(!base){
- let tail=abs(tip)<4
- for(let outer of (tail?[false]:[false,true])){
-  let source=[]
-  for(let i=0;i<vs.length;i+=3){
-   let [x,y,z]=vs.slice(i,i+3),u=x/tip
-   if(u<.12||u>.968||(!tail&&outer!==(u>.62)))continue
-   let offset=z-mix(a,b,u)-mix(chord,end,u)*(tail?.14:.205)
-   if(offset>0)source.push([i/3,x,y,z,offset])
-  }
-  hinges.push({m,source,last:99,angle:()=>tail?-elevator*.42:outer?-Math.sign(tip)*aileron*.38:flaps*rad})
- }
-}
+m.userData.section={base,tip,a,b,chord,end,up,thick}
 return m}
 loft(cessna,[[-3,.02,.02,0],[-2.84,.44,.43,0],[-2.4,.59,.54,0],[-1.55,.65,.59,0],[-.84,.72,.82,.1],[.62,.72,.82,.1],[1.48,.55,.54,.13],[2.5,.34,.32,.22],[4.85,.1,.14,.38],[5,0,0,.4]],paint)
 oval(cessna,glass,0,.45,.06,.745,.59,1.5)

@@ -1,13 +1,13 @@
 // Wild Horizons. Flight plans use metres, m/s and radians.
 const specs=[
- ['A-10','Twin fan · Precision',650,110,0x72827a,7.5,5.6],
- ['P-51 Mustang','V12 · Racer',500,78,0xacb6bc,5.5,4.4],
- ['CH-47 Chinook','Tandem rotor · Cargo',800,45,0x64664c,1,5.7],
- ['SR-71 Blackbird','High altitude · Mach 3',1250,230,0x22252a,6.8,8],
- ['CL-415','Water bomber · Amphibian',700,57,0xffbd18,7.9,5.3],
- ['Boeing 747','Heavy · Four engines',1100,135,0xe0e5ea,8.9,9],
+ ['A-10','Twin fan · Precision',1450,110,0x72827a,7.5,5.6],
+ ['P-51 Mustang','V12 · Racer',900,78,0xacb6bc,5.5,4.4],
+ ['CH-47 Chinook','Tandem rotor · Cargo',1200,45,0x64664c,1,5.7],
+ ['SR-71 Blackbird','High altitude · Mach 3',3200,230,0x22252a,6.8,8],
+ ['CL-415','Water bomber · Amphibian',1100,57,0xffbd18,7.9,5.3],
+ ['Boeing 747','Heavy · Four engines',2350,135,0xe0e5ea,8.9,9],
  ['Alpine Glider','Thermal soaring',300,32,0xf7f3ed,9.7,3.8],
- ['Tundra Cub','Bush · Short field',350,41,0xd85822,5.1,3.7]]
+ ['Tundra Cub','Bush · Short field',450,41,0xd85822,5.1,3.7]]
 const jobs=[
  ['Ember Bay',10,'Skim below 40 ft to fill. Drop over the burning island with J.'],
  ['Needle Sprint',7,'Race six gates. Beat your ghost through the strait.'],
@@ -24,7 +24,7 @@ const jobs=[
  ['Last light',0,'Power loss over the ridge. Glide south to the mountain strip.']]
 let pilot={credits:400,xp:0,owned:[],wear:{},paint:{},medals:{},best:0,ghost:[],day:'',badges:[],fuel:{}}
 try{Object.assign(pilot,JSON.parse(localStorage.getItem('strait.wild')||'{}'))}catch{}
-function saveWild(){try{localStorage.setItem('strait.wild',JSON.stringify(pilot))}catch{message('Storage full · Career in memory only')}}
+function saveWild(){try{localStorage.setItem('strait.wild',JSON.stringify(pilot));return true}catch{message('Storage full · Career in memory only');return false}}
 let midnight=false,replaying=false,cold=false,aux=false,fuel=100,comfort=100,jobTime=0,tank=0,track=[],lastSample=-1,paintable=[],motors=[],trucks=[],legsWild=[],race=[],ghostRun=[],sprayAt=-20,dropPoint=V(),frontWet=false,dayKey=new Date().toISOString().slice(0,10),daily=6+Math.floor(Date.now()/86400000)%jobs.length
 let startAtTime=-1,commAt=8,hangarIndex=0,powerOn=true,lightOn=true,radioOn=true,careerMode=false,repairDue=false
 const skins=[0,0xba2724,0x128684,0x133451,0xe2ac37,0xeae8e2],skinNames=['Factory','Vermilion','Lagoon','Midnight','Sunburst','Pearl']
@@ -53,32 +53,29 @@ function fleetUI(){
 function rank(){return ['Cadet','Aviator','Captain','Commander','Ace'][Math.min(4,floor(pilot.xp/500))]}
 function careerUI(){
  let i=hangarIndex,owned=available(i),cost=specs[i-6]?.[2],wear=pilot.wear[i]||0
- $('career').innerHTML='<small>'+rank()+'　 /　'+pilot.xp+' XP　 /　'+pilot.credits+' CR</small><h2>'+names[i]+'</h2><div class="whrow"><button id="backJet">‹</button><select id="fleetList">'+names.map((n,k)=>'<option value="'+k+'" '+(i===k?'selected':'')+'>'+n+(available(k)?' ✓':'')+'</option>').join('')+'</select><button id="upJet">›</button></div><p>'+(specs[i-6]?.[1]||['Trainer','Charter','Supersonic','Amphibian','Aerobatic','Fighter'][i])+' · '+(owned?(100-wear)+'% airframe · '+Math.ceil(pilot.fuel[i]??100)+'% fuel':cost?cost+' credits':'Complete mission 0'+(i-2))+'</p><div class="whrow">'+(owned?'<button id="maintain">Repair · '+wear*2+' cr</button><button id="refill">Refuel free</button>':cost?'<button id="purchase">Buy for '+cost+' cr</button>':'')+'</div><div class="whrow">'+(owned?'<button id="paintJet" style="background:#ffca70;color:#0c2632;font-weight:700">Customize ↗</button><button id="chooseJet">Select ↗</button>':'')+'</div><p>Licenses · '+(pilot.xp>=1000?'Commercial':pilot.xp>=500?'Private':'Student')+' · '+Object.keys(pilot.medals).length+' medals<br>Badges · '+(pilot.badges.join(' · ')||'Visit new landmarks')+'</p><button id="today">'+(pilot.day===dayKey?'✓ Daily':'+300 CR daily')+' · '+jobs[daily-6][0]+'</button><button id="linkPilot">Wingman · LAN</button>'
+ $('career').innerHTML='<small>'+rank()+'　 /　'+pilot.xp+' XP　 /　'+cr(pilot.credits)+'</small><h2>'+names[i]+'</h2><div class="whrow"><button id="backJet">‹</button><select id="fleetList">'+names.map((n,k)=>'<option value="'+k+'" '+(i===k?'selected':'')+'>'+n+(available(k)?' ✓':'')+'</option>').join('')+'</select><button id="upJet">›</button></div><p>'+(specs[i-6]?.[1]||['Trainer','Charter','Supersonic','Amphibian','Aerobatic','Fighter'][i])+' · '+(owned?(100-wear)+'% airframe · '+Math.ceil(pilot.fuel[i]??100)+'% fuel':cost?cr(cost):'Complete mission 0'+(i-2))+'</p><div class="whrow">'+(owned?'<button id="maintain">Repair · '+wear*2+' cr</button><button id="refill">Refuel free</button>':cost?'<button id="purchase">Buy for '+cr(cost)+'</button>':'')+'</div><div class="whrow">'+(owned?'<button id="paintJet" style="background:#ffca70;color:#0c2632;font-weight:700">Customize ↗</button><button id="chooseJet">Select ↗</button>':'')+'</div><p>Licenses · '+(pilot.xp>=1000?'Commercial':pilot.xp>=500?'Private':'Student')+' · '+Object.keys(pilot.medals).length+' medals<br>Badges · '+(pilot.badges.join(' · ')||'Visit new landmarks')+'</p><button id="today">'+(pilot.day===dayKey?'✓ Daily':'+300 CR daily')+' · '+jobs[daily-6][0]+'</button><button id="linkPilot">Wingman · LAN</button>'
  const change=n=>{hangarIndex=(n+14)%14;careerUI()}
  $('fleetList').onchange=e=>change(+e.target.value);$('upJet').onclick=()=>change(i+1);$('backJet').onclick=()=>change(i-1)
  $('today').onclick=()=>dispatch(daily);$('linkPilot').onclick=networkUI
  if(owned){
  $('paintJet').onclick=()=>{garageOpen=true;bayView=0;careerUI()}
- $('maintain').onclick=()=>{if(pilot.credits<wear*2){$('maintain').textContent='Need more credits';return}pilot.credits-=wear*2;pilot.wear[i]=0;saveWild();careerUI()}
+ $('maintain').onclick=()=>{if(pilot.credits<wear*2){$('maintain').textContent='Need more credits';return}if(!pilot.wear[i]||!postCredits(-wear*2,names[i]+' repair'))return;pilot.wear[i]=0;saveWild();careerUI()}
  $('refill').onclick=()=>{pilot.fuel[i]=100;saveWild();careerUI()}
  $('chooseJet').onclick=()=>{$('hangar').value=i;$('hangar').onchange();document.querySelector('[data-mode=plan]').click()}
- }else if(cost)$('purchase').onclick=()=>{if(pilot.credits<cost){$('purchase').textContent='Fly missions to earn credits';return}pilot.credits-=cost;pilot.owned.push(i);saveWild();fleetUI();careerUI()}
+ }else if(cost)$('purchase').onclick=()=>{if(pilot.credits<cost){$('purchase').textContent='Fly missions to earn credits';return}if(available(i)||!postCredits(-cost,names[i]))return;pilot.owned.push(i);saveWild();fleetUI();careerUI()}
  if(careerMode){
  if(garageOpen&&owned)garagePanel(i)
  fleetModels.forEach((g,k)=>g.visible=k===i);chosenPlane=i;previewName();menuRendered=false
  }
 }
 function damage(n){if(!mission&&!repairDue){pilot.wear[chosenPlane]=Math.min(80,(pilot.wear[chosenPlane]||0)+n);repairDue=true;saveWild()}}
-function civilPay(){if(!mission&&!repairDue){pilot.credits+=55;pilot.xp+=25;saveWild()}}
+
 function payout(win){
  if(!win)return ''
  for(let [yes,title] of [[mission===6,'Fire watch'],[mission===7,'Speedster'],[mission===17,'Stratosphere'],[midnight,'Night trap'],[mission===11,'Summit']])if(yes&&!pilot.badges.includes(title))pilot.badges.push(title)
- let key=midnight?'night':mission,grade=comfort>86&&t<100?3:comfort>58?2:1
- let reward=120+grade*40+(mission===daily&&pilot.day!==dayKey?300:0)
- if(mission===daily)pilot.day=dayKey
- pilot.credits+=reward;pilot.xp+=grade*50;pilot.medals[key]=Math.max(grade,pilot.medals[key]||0)
+ let summary=missionReward()
  if(mission===7&&(!pilot.best||t<pilot.best)){pilot.best=t;pilot.ghost=ghostRun.slice()}
- saveWild();return ' · '+['','Bronze','Silver','Gold'][grade]+' +'+reward+' cr'
+ saveWild();return summary
 }
 const wildScene=group(scene),smokes=[],burns=[],stormCells=group(scene),leaders=group(scene),runner=localAircraft(scene,0x35e7ef),rescue=group(scene,500,1,170),loadBox=group(plane),vent=group(scene,3400,472,2180)
 let pad,ghostPlane,cloudInk,foamInk,wingMist,lead,burst,readyWild=false,hiddenField=null
@@ -128,7 +125,7 @@ function buildWild(){
  readyWild=true
 }
 function wildReset(n){
- heliCruise=0
+ heliCruise=0;paidLanding=false;pilotTime=0;finalScore=0
  if(n!==5)midnight=false
  seaX=-3200;seaZ=-4350;carrier.position.set(seaX,18,seaZ)
  replaying=false;document.body.classList.remove('review');track=[];ghostRun=[];lastSample=-1;jobTime=0;comfort=100;tank=0;aux=false;repairDue=false;commAt=8;startAtTime=-1;frontWet=false;hiddenField=null;sprayAt=-20;cold=false;powerOn=true
@@ -169,6 +166,10 @@ function wildStart(){
  if(mission===10||mission===18)heading=PI
  if([10,11,13,18].includes(mission)){flapStep=2;flaps=20;throttle=thrust=mission===13?.55:.42;gamma=-.039;pitch=.023}
  if(mission===13){gearAuto=false;fuel=6}
+ if(mission===12&&dynamicFlight()){
+  throttle=thrust=.446
+  pitch=airfoil(6,p.y,spd,0,0).neutral
+ }
  if(mission===14)throttle=thrust=.5
  if(mission===17)throttle=thrust=1
  if(mission===18){failedEngine=true;throttle=thrust=0}
@@ -237,16 +238,21 @@ function wildPhysics(dt){
  }
  if(cold||!powerOn){thrust=0;if(onRoll)return true}
  comfort=clamp(comfort-dt*(Math.max(0,abs(loadG-1)-.23)*8+Math.max(0,abs(bank)-.52)*3),0,100)
- if(!r&&abs(loadG)>4.8&&t>2)damage(8)
- if(onRoll&&i===12){spd=Math.min(23,spd+dt*6);p.z-=spd*dt*cos(heading);if(spd>22){onRoll=false;p.y+=8;gamma=.2;climbTime=t}return true}
+ if(!r&&abs(loadG)>responses[i][4]*.98&&t>2&&!landed&&!onRoll&&i!==8&&i!==12)damage(8)
+ if(onRoll&&i===12){spd=Math.min(23,spd+dt*6);p.z-=spd*dt*cos(heading);if(spd>22){onRoll=false;climbTime=t
+  if(feel==='classic'){p.y+=8;gamma=.2}
+  else{p.y+=.08;gamma=.02;vertical=spd*sin(gamma);message("Winch launch · Nose down to release")}}return true}
  if(i===8&&!landed){
  let turn=(keys.ArrowRight||keys.KeyD||0)-(keys.ArrowLeft||keys.KeyA||0)+sx
  throttle=clamp(throttle+((keys.ShiftLeft||keys.Equal||0)-(keys.ControlLeft||keys.Minus||0))*dt*.3);power.value=100*throttle;thrust=throttle
+ if(feel!=='classic')tandemDynamics(dt,turn,control)
+ else{
  heading+=dt*turn*.72;pitch=mix(pitch,.26*control,dt*3);bank=mix(bank,turn*.33,dt*3)
  spd=spring(spd,control<0?-control*ratedSpeed(8,p.y):control>0?-control*18:heliCruise,control===0?.7:.32,dt);if(abs(control)>.04)heliCruise=0;vertical=mix(vertical,(throttle*powerFactor()-.5)*29,dt*1.9)
+ }
  p.x+=sin(heading)*spd*dt;p.z-=cos(heading)*spd*dt;p.y+=vertical*dt
- if(onRoll&&vertical<=0){p.y=deck+clearance();spd=vertical=0;return true}
- onRoll=false;if(vertical<=0&&p.y<Math.max(0,height(p.x,p.z))+clearance()&&abs(spd)<9&&abs(vertical)<4&&height(p.x,p.z)>0){pause(true);landed=true;spd=0;message('Helicopter landed');return true}
+ if(onRoll&&(vertical<=0||throttle<=.5)){p.y=deck+clearance();spd=vertical=0;return true}
+ onRoll=false;if(vertical<=0&&p.y<Math.max(0,height(p.x,p.z))+clearance()&&abs(spd)<9&&abs(vertical)<4&&height(p.x,p.z)>0){pause(true);landed=true;spd=0;message('Helicopter landed'+payLanding('Helipad'));return true}
  monitor(dt);missionStep();return true
  }
  if(landed||onRoll)return false
@@ -263,9 +269,12 @@ function wildPhysics(dt){
  if(i===12){
  let d=hypot(p.x-500,p.z-620)
  let turn=clamp((keys.ArrowRight||keys.KeyD||0)-(keys.ArrowLeft||keys.KeyA||0)+sx,-1,1)
+ if(feel!=='classic')sailDynamics(dt,d,turn,control)
+ else{
  bank=mix(bank,.86*turn,dt*(equipment(i).pack===2?3.416:2.8));heading+=dt*9.81*Math.tan(bank)/spd
  pitch=mix(pitch,.23*control,dt*2);spd=clamp(spd+dt*(-9.81*sin(pitch)+.55*(1-(spd/32)**2)),18,151*knot);thrust=0
  vertical=clamp(1-d/400)*14-(equipment(i).pack===1?.902:1.1)+sin(pitch)*spd-abs(bank)*1.7
+ }
  p.y+=vertical*dt;p.x+=spd*sin(heading)*dt;p.z-=spd*cos(heading)*dt
  monitor(dt);missionStep();return true
  }
@@ -281,7 +290,7 @@ function wildPhysics(dt){
  if(h<.42&&abs(p.x-x)<26&&abs(p.z-z)<257&&abs(bank)<.39&&abs(vertical)<6.6&&spd<48&&abs(sin(heading))<.34){
  landed=true;p.y=y+clearance();throttle=0;spd=0;vertical=0;tone(113,32,.39,.13);book.landings++;saveBook()
  if(r)finishMission(comfort>30&&cos(heading)*direction<0,r===10?'Island Express · Comfort '+Math.round(comfort)+'%':'Cloudrest · Landing recorded')
- else{civilPay();pause(true);message('Outpost landing · Refuel in Systems')}
+ else{pause(true);message('Outpost landing'+payLanding('Outpost'))}
  return true}
  }
  if(t>commAt&&radioOn&&!r){commAt=t+29;towerCall(t<23?'Haven traffic, Sierra Three turning base, runway three six.':'Coastal departure, traffic in sight. Climbing through two thousand.')}
@@ -334,14 +343,11 @@ function wildFrame(dt,seconds){
  if(r===7)ghostRun.push(pose())
  }
  landingBeam.visible=lightOn&&!atHome&&p.y<240
- motors.forEach(([g,k,heli])=>{if(i!==k)return;if(heli)g.rotation.x=PI/2;if(!cold)g.rotation.z=t*(heli?29:69)})
- legsWild.forEach((m,k)=>m.visible=![6,7,9,10,11].includes(k+6)||gearPos>.4)
+ legsWild.forEach((m,k)=>{
+  if(![6,7,9,10,11].includes(k+6))return
+  m.visible=gearPos>.02;m.scale.y=.12+.88*gearPos
+ })
  wingMist.visible=!atHome&&(i===5||i===6||sonic)&&abs(loadG)>1.79
- for(let h of hinges)if(h.m.parent?.visible&&h.m.geometry.attributes.position.count===2112){
- let mag=clamp((loadG-1)*.017+turb*.00017*sin(t*5),-.06,.095)
- if(h.m.userData.flex===undefined)h.m.userData.flex=h.m.rotation.z
- h.m.rotation.z=h.m.userData.flex+Math.sign(h.m.geometry.attributes.position.getX(2100))*mag
- }
  surfaceEffects(seconds);columnStep(seconds)
  burns.forEach((g,k)=>{g.visible=(r===6||!r)&&jobTime!==999&&k<8+t*.4;g.scale.y=1+.26*sin(k+seconds*7)})
  stormCells.visible=r===9||!r&&$('mood').value==='6'
