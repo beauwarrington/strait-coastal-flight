@@ -180,7 +180,7 @@ function silenceTower(){
  $('towerCall').textContent=''
 }
 function towerCall(text){
- if(!playing||crash||finished)return
+ if(!radioOn||!playing||crash||finished)return
  towerLast=t;$('towerCall').textContent=(mission===5?'127.800  /  MARSHAL   ·   ':'118.700  /  TOWER   ·   ')+text
  if(!activeAudio()||audio.currentTime<voiceUntil)return
  tone(1080,820,.08,.025)

@@ -31,7 +31,7 @@ let h=i<5?1.5+rand()*2:.13+rand()*.68
 f.part.scale.set(h,i<19?h*.71:.055+rand()*.15,h*(.18+rand()*.39))
 if(i===1)f.part.scale.setScalar(.86)
 if(i===0)f.part.scale.setScalar(fast?1.66:.94)
-f.part.material.color.set(i<2?0x424348:[[0xd91e1c,white,white,0x086779,0xffae32,0x536577][chosenPlane],0x2d353b,fast?navy:white,0x8a9294][i%4])
+f.part.material.color.set(i<2?0x424348:[[0xd91e1c,white,white,0x086779,0xffae32,0x536577][chosenPlane]??0x839498,0x2d353b,fast?navy:white,0x8a9294][i%4])
 f.part.position.set(rand()*3-1.5,waterHit?1:0,rand()*3-1.5)
 f.part.rotation.set(pitch,-heading,bank)
 f.v=V(cos(a)*v+sin(heading)*push,3+rand()*(waterHit?7:12),sin(a)*v-cos(heading)*push)

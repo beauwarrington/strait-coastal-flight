@@ -3,7 +3,7 @@ const vRotate=[30,62,85,32,28,72],vFinal=[35,65,83,34,31,73]
 let onRoll=false,waterStart=false,climbTime=-20,rollSign=1,rotateCall=false
 let gearPos=0,gearCmd=false,gearAuto=true,gearWarn=false,brakeHeld=false
 let settleSpeed=0,sideSpeed=0,bounceHeight=0,bounceSpeed=0,belly=false,rough=false
-const retractable=()=>fast||chosenPlane===3
+const retractable=()=>fast||[3,7,10].includes(chosenPlane)
 const clearance=()=>chosenPlane===3?1.81+.28*gearPos:fast?1.92:chosenPlane===4?1.72:1.68
 const beachGear=group(floats)
 for(let s of [-1,1])for(let z of [-1.75,.48]){
@@ -51,6 +51,7 @@ function toggleGear(){
  if(!retractable()||crash||finished)return
  if(onRoll||landed||caught||contactAge>=0){message('Gear locked on the ground');return}
  if(gearCmd&&plane.position.y-Math.max(0,height(plane.position.x,plane.position.z))<3){message('Gear locked near ground');return}
+ if(mission===13){message("Hydraulic failure · Use AUX in Systems");return}
  if(!gearCmd&&spd>(fast?143:65)){message('Slow below '+(fast?278:126)+' kt for gear');return}
  gearAuto=false;gearSet(!gearCmd);gearFrame()
 }
@@ -60,7 +61,7 @@ function gearStep(dt){
  if(gearAuto){
   if(mission===5)gearSet(finalLeg&&navGuide().d<1850)
   else if(agl>245||spd>(fast?126:60)||vertical>1.2&&agl>14)gearSet(false)
-  else if(agl<185&&spd<(fast?111:52)&&vertical<-.15&&(chosenPlane!==3||abs(p.x)<105&&abs(p.z+1050)<1620))gearSet(true)
+  else if(agl<185&&spd<(fast?111:52)&&vertical<-.15&&(![3,10].includes(chosenPlane)||abs(p.x)<105&&abs(p.z+1050)<1620))gearSet(true)
  }
  if(gearPos!==+gearCmd){
   gearPos=clamp(gearPos+(gearCmd?1:-1)*dt/(sonic?3.5:2.8))
@@ -78,7 +79,7 @@ function fieldReset(){
 }
 function spawnFlight(){
  let start=$('startAt').value,p=plane.position
- if(start==='water'&&chosenPlane!==3)start='36'
+ if(start==='water'&&![3,10].includes(chosenPlane))start='36'
  if(start==='36'||start==='18'||start==='water'){
   waterStart=start==='water';onRoll=true;rollSign=start==='18'?-1:1
   gearCmd=retractable()&&!waterStart;gearPos=+gearCmd
@@ -109,7 +110,7 @@ function startInfo(){
 function groundRun(dt,up,steer){
  let p=plane.position,vr=vRotate[chosenPlane],brake=brakeHeld||keys.KeyB
  thrust=mix(thrust,throttle,1-exp(-dt*(fast?1.06:2.2)))
- let ratio=spd/vr,drive=[2.92,4.43,5.12,2.96,3.81,10.3][chosenPlane]
+ let ratio=spd/vr,drive=[2.92,4.43,5.12,2.96,3.81,10.3,5,4,6,7,3.6,3.9,4,5][chosenPlane]
  let resistance=waterStart?.36+.64*sin(PI*clamp(ratio))**2:.195
  spd=Math.max(0,spd+dt*(drive*thrust-resistance-.37*ratio*ratio-(brake?12:0)))
  let steerMax=.26/(1+ratio*4)
@@ -136,6 +137,6 @@ $('brakes').onpointerdown=e=>{$('brakes').setPointerCapture(e.pointerId);brakeHe
 $('brakes').onlostpointercapture=()=>brakeHeld=false
 }
 function startChoices(){
- let water=$('waterOption');water.disabled=water.hidden=chosenPlane!==3
+ let water=$('waterOption');water.disabled=water.hidden=![3,10].includes(chosenPlane)
  if(water.hidden&&$('startAt').value==='water')$('startAt').value='36'
 }

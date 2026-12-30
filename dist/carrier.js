@@ -1,5 +1,5 @@
 // Kestrel Run: valley route, carrier and arresting gear. World units are metres.
-const seaX=-3200,seaZ=-4350,carrier=group(scene,seaX,18,seaZ),wireZ=[103,90,77,64]
+let seaX=-3200,seaZ=-4350;const carrier=group(scene,seaX,18,seaZ),wireZ=[103,90,77,64]
 let finalLeg=false,hookDown=false,hookTravel=0,caught=0,runout=0,trapAge=0,contactAge=-1,trapSpeed=0,trapSink=0,trapLine=0,approachSaved=false
 let director=true,deckCall=0,deckG=0,trapForce=0,touchAt=0
 const canyonGates=[3800,2600,1400,200,-1000].map((z,i)=>{
@@ -143,7 +143,7 @@ function trapStep(dt){
  heading*=exp(-dt*3);bank*=exp(-dt*6);p.y=shipY()+1.92-.17*exp(-trapAge*5)
  bendWire(caught-1,trapLine,p.z-seaZ+6.4)
  if(spd===0&&trapAge>trapSpeed/trapForce+1.1){
-  carrierEnd(true,'Wire '+caught+'   ·   '+Math.round(trapSpeed*1.944)+' kt   ·   '+Math.round(runout)+' m rollout\n'+Math.round(trapSink*196.85)+' ft/min at touchdown   ·   '+(trapForce/9.81).toFixed(1)+' G braking\nFive valley passes complete. Welcome aboard.')
+  carrierEnd(true,'Wire '+caught+'   ·   '+Math.round(trapSpeed*1.944)+' kt   ·   '+Math.round(runout)+' m rollout\n'+Math.round(trapSink*196.85)+' ft/min at touchdown   ·   '+(trapForce/9.81).toFixed(1)+' G braking\nWelcome aboard.')
  }
 }
 // Flight director stabilizes bank, speed and flight path. Lateral control stays with the pilot.

@@ -1,7 +1,7 @@
 const landmarks=[
  ['North Haven',0,-1050],['Beacon Point',247,200],['East Inlet',779,-665],['Kestrel Pass',-3200,180],['The Needles',1650,1660],['Crescent Bay',-518,513],['High Sound',3450,-380]
 ]
-const profiles=[[17.03,0,6,5,89,1470],[12.8,0,3,2,99,1840],[6.98,1,9,10,79,1570],[18.34,0,5,4,83,1260],[16.4,4,34,80,53,745]]
+const profiles=[[17.03,0,6,5,89,1470],[12.8,0,3,2,99,1840],[6.98,1,9,10,79,1570],[18.34,0,5,4,83,1260],[16.4,4,34,80,53,745],[23,0,2,0,99,2900],[15,1,10,15,89,1240]]
 let photo=false,mapActive=false,reopen=false,destination=-1,selectedQuality='auto',book={miles:0,landings:0,visited:[]},nextStore=0
 function saveBook(){
  try{localStorage.setItem('strait.journal',JSON.stringify(book))}catch{}
@@ -17,11 +17,11 @@ function launchWeather(){
 }
 function previewName(){
  $('airName').textContent=names[chosenPlane]
- $('airType').textContent=['High wing · Piston','Twin turbofan','Supersonic · Delta','Amphibious · Piston','Aerobatic · Smoke','Supersonic · Reheat'][chosenPlane]
+ $('airType').textContent=['High wing · Piston','Twin turbofan','Supersonic · Delta','Amphibious · Piston','Aerobatic · Smoke','Supersonic · Reheat',...specs.map(x=>x[1])][chosenPlane]
 }
 function previewCamera(){
  const portrait=innerWidth<=650&&cam.aspect<1
- const span=[11,15.5,14,12,9,13.8][chosenPlane]
+ const span=[11,15.5,14,12,9,13.8,15,11,14,16,15,17,19,11][chosenPlane]
  const p=plane.position
  cam.fov=portrait?58:44;cam.updateProjectionMatrix()
  let distance=span*(portrait?1.35/cam.aspect:Math.max(1.5,2.2/cam.aspect))
@@ -62,7 +62,7 @@ function openChart(){
  reopen=playing;pause(true);mapActive=true
  openMenu('North Haven','<canvas id="chart" width="580" height="408"></canvas><div id="destinations"></div>')
  $('close').onclick=closeChart
- let c=$('chart').getContext('2d'),k=.072
+ let c=$('chart').getContext('2d'),k=.062
  c.fillStyle='#10324c';c.fillRect(0,0,580,408)
  c.save();c.translate(290,204)
  c.drawImage(navTile,-5760*k,-5760*k,11520*k,11520*k)
@@ -124,10 +124,10 @@ function setupRelease(){
   for(let other of document.querySelectorAll('#modes button')){
    other.setAttribute('aria-pressed',String(other===b));$(other.dataset.mode).hidden=other!==b
   }
-  refreshBook()
+  refreshBook();careerUI()
  }
  for(let step of [-1,1])$(step<0?'prevPlane':'nextPlane').onclick=()=>{
-  let n=chosenPlane;do{n=(n+6+step)%6}while(!available(n))
+  if(careerMode){$(step<0?'backJet':'upJet').click();return}let n=chosenPlane;do{n=(n+14+step)%14}while(!available(n))
   $('hangar').value=n;$('hangar').onchange()
  }
  $('mapKey').onclick=openChart;$('photoKey').onclick=toggleScenic

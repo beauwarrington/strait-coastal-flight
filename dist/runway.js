@@ -107,16 +107,16 @@ let ra=Math.max(0,(y-base-(approach?Math.max(deck,ground):ground))*3.28084)
 radioFeet=ra
 let ref=vFinal[chosenPlane],sink=Math.max(0,-vertical)
 let safe=approach&&abs(bank)<.33&&abs(lateral)<(fast?15:10)&&sink<(fast?7.8:6.7)&&pitch>-.19&&pitch<.33&&spd<ref*1.54&&spd>ref*.5
-let onWater=chosenPlane===3&&!shoulder&&height(x,z)<-1
+let onWater=[3,10].includes(chosenPlane)&&!shoulder&&height(x,z)<-1
 if(onWater&&gearPos<.1&&sink<5.3&&abs(bank)<.25)safe=true
 if((x< -98&&x> -142&&abs(z+1050)<165&&y<deck+(hypot(x+109,z+1003)<9?39:14))||(abs(x-810)<20&&abs(z+665)<108&&y<13)){explode();return true}
-if(shoulder&&y<=ground+base+.035&&vertical<=.3){
+if(shoulder&&y<=ground+base+.035&&vertical<=(chosenPlane===8?0:.3)){
  let load=(sink/(fast?8.9:7.7))**2+(abs(bank)/.415)**2+(abs(lateral)/(fast?24:17))**2
  load+=(Math.max(0,-pitch-.075)/.2)**2+(Math.max(0,pitch-.22)/.21)**2+(Math.max(0,spd/ref-1.24)/.5)**2
  if(load>1.46||!aligned||abs(bank)>.395||sink>(fast?9.1:8.1)){
   explode();$('note').innerText=sink>6?'Hard impact · Ease the nose up before touchdown':'Unstable touchdown · Level the wings and align with the runway';return true
  }
- landingData={sink,x,z,angle:Math.acos(clamp(cos(heading),-1,1))*180/PI,knots:spd*1.944}
+ if(sink>4.6||gearPos<.98&&retractable())damage(15);landingData={sink,x,z,angle:Math.acos(clamp(cos(heading),-1,1))*180/PI,knots:spd*1.944}
  runwayDir=track;runwayEnd=track>0?36:18;touchTime=t
  rollHeading=Math.atan2(sin(heading)*track,cos(heading)*track)
  rollPitch=pitch;rollBank=bank;settleSpeed=sink;sideSpeed=lateral
@@ -135,6 +135,7 @@ future=Math.max(future,Math.max(0,height(fx,fz))+base-y-vertical*s)}
 let fpm=-vertical*196.85
 let danger=!safe&&(vertical<1&&ra<65||future>0&&ra<540)
 let severity=danger?4:!safe&&ra<700&&fpm>1450+ra*1.12?3:!safe&&ra<1250&&fpm>895+ra*.63?2:0
+if(chosenPlane===10&&tank<1&&height(x,z)<-2)severity=0;
 if(severity&&(t>=nextWarning||severity>lastSeverity)){
 announce(severity===4?'pull':severity===3?'sink':'rate',severity)
 nextWarning=t+(severity===4?2.35:4.3);lastSeverity=severity}
@@ -174,7 +175,7 @@ function rollout(dt){
   else $('note').innerText='Runway excursion · Try again';return
  }
  if(spd<.4){
-  if(!belly&&!rough){book.landings++;saveBook()}
+  if(!belly&&!rough){civilPay();book.landings++;saveBook()}
   spd=0
   if(mission){if(belly||rough)finishMission(false,belly?'Gear-up landing':'Stopped off the runway');else missionStep();return}
   pause(true);ding();$('note').innerText=(belly?'Gear-up landing':rough?'Stopped on grass':'Landed')+' · North Haven, runway '+runwayEnd;fly.innerText='Fly again'
@@ -204,7 +205,7 @@ let s=i/audio.sampleRate;samples[i]=(Math.random()*2-1)*(exp(-s*2.6)+.13*exp(-s*
 let src=audio.createBufferSource(),filter=audio.createBiquadFilter(),g=audio.createGain()
 src.buffer=buf;filter.type='lowpass';filter.frequency.setValueAtTime(4600,audio.currentTime);filter.frequency.exponentialRampToValueAtTime(220,audio.currentTime+1.55);g.gain.value=.006*volume*strikeEnergy
 src.connect(filter).connect(g).connect(audio.destination);src.start()}
-function explode(){
+function explode(){damage(36);
 practice=false;crash=true;impactTime=0;pause(true);clearTimeout(notifyTimer);quietVoice();cueText('');shatter()
 fire.position.copy(plane.position);fire.visible=!waterHit;view=0;tilt=0;look=.44;bank=pitch=vertical=spd=0
 $('note').innerText=waterHit?'Water impact · Flight ended':'Impact · Flight ended'}

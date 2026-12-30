@@ -9,9 +9,9 @@ try{
 function savePilot(){
  try{localStorage.setItem(logKey,JSON.stringify(logbook))}catch{storageOK=false}
 }
-function available(i){return Number.isInteger(i)&&i>=0&&i<6&&(i<3||logbook.won.includes(i-2))}
+function available(i){return Number.isInteger(i)&&i>=0&&i<14&&(i<3||i<6&&logbook.won.includes(i-2)||pilot.owned.includes(i))}
 function pilotUI(){
- $('owned').textContent=(3+logbook.won.length)+' / 6 AIRCRAFT'
+ $('owned').textContent=(3+logbook.won.length+pilot.owned.length)+' / 14 AIRCRAFT'
  for(let i=1;i<=3;i++){
  let unlocked=available(i+2),option=$('plane'+i)
  option.disabled=!unlocked;option.textContent=names[i+2]+(unlocked?'':' · Locked #'+i)

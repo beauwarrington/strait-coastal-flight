@@ -8,6 +8,8 @@ function birds(seconds){
  for(let i=0;i<gullCount;i++){
   let [cx,cy,cz]=roosts[i%4],r=38+7*(i%12),a=seconds*(.08+.006*(i%7))+i*2.4
   let x=cx+r*cos(a),z=cz+r*sin(a),y=cy+11*sin(i*19.2)+5*sin(a*3)
+  let dx=x-plane.position.x,dz=z-plane.position.z,run=clamp(1-hypot(dx,dz,y-plane.position.y)/125)
+  x+=run*dx*2;z+=run*dz*2;y+=run*37
   let flap=sin(11*seconds+i)*clamp(3*sin(seconds*.8+i)-1)
   for(let s of [-1,1]){
    const vertex=(u,v,w)=>gullPositions.setXYZ(k++,x+u*s*cos(a)-w*sin(a),y+v+.12*s*u,z+u*s*sin(a)+w*cos(a))

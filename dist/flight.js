@@ -33,7 +33,7 @@ function camera(){clack();zoomSeat=false;view=(view+1)%3;look=0;tilt=0;message([
 $('viewBtn').onclick=camera
 function audioIcon(){$('sound').innerHTML=path('M3 9h4l5-4v14l-5-4H3Z '+(muted?'M16 9l6 6m0-6-6 6':'M16 9q3 3 0 6m3-9q6 6 0 12'))}
 $('sound').onclick=()=>{readyAudio();if(audio)audio.resume();muted=!muted;if(muted){silenceTower();quietVoice();}else clack();audioIcon();message(muted?'Sound off':playing?'Sound on':'Sound on · Starts with flight')}
-onkeydown=e=>{if(atHome||finished)return;if(e.code==='KeyP'||photo&&e.code==='Escape'){if(!e.repeat)toggleScenic();return}if(photo)return;if(e.code==='KeyM'||mapActive&&['Escape','Space'].includes(e.code)){e.preventDefault();if(!e.repeat)openChart();return}if(mapActive)return;if(mission&&e.code==='KeyL')return;if(e.target.tagName==='INPUT'&&panel.contains(e.target))return;let k=e.code;if(k==='KeyX'&&!e.repeat&&chosenPlane===4)showSmoke(!smoking);if(k==='KeyG'&&!e.repeat)toggleGear();if(k==='KeyH'&&!e.repeat)switchHook();if(k==='KeyT'&&!e.repeat)requestTower();if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ControlLeft','ShiftLeft'].includes(k))e.preventDefault();if(!e.repeat){if(k==='BracketLeft')adjustFlaps(-1);if(k==='BracketRight')adjustFlaps(1);if(k==='Comma')adjustTrim(-1);if(k==='Period')adjustTrim(1);if(k==='Space')toggle();if(k==='KeyC')camera();if(k==='KeyF'&&view===1)focusDials();if(k==='KeyR')dispatch(mission);if(k==='KeyL')finalApproach();if(k==='Escape'&&playing)pause(true)}keys[k]=1}
+onkeydown=e=>{if(wildKeys(e)||atHome||finished)return;if(e.code==='KeyP'||photo&&e.code==='Escape'){if(!e.repeat)toggleScenic();return}if(photo)return;if(e.code==='KeyM'||mapActive&&['Escape','Space'].includes(e.code)){e.preventDefault();if(!e.repeat)openChart();return}if(mapActive)return;if(mission&&e.code==='KeyL')return;if(e.target.tagName==='INPUT'&&panel.contains(e.target))return;let k=e.code;if(k==='KeyX'&&!e.repeat&&chosenPlane===4)showSmoke(!smoking);if(k==='KeyG'&&!e.repeat)toggleGear();if(k==='KeyH'&&!e.repeat)switchHook();if(k==='KeyT'&&!e.repeat)requestTower();if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ControlLeft','ShiftLeft'].includes(k))e.preventDefault();if(!e.repeat){if(k==='BracketLeft')adjustFlaps(-1);if(k==='BracketRight')adjustFlaps(1);if(k==='Comma')adjustTrim(-1);if(k==='Period')adjustTrim(1);if(k==='Space')toggle();if(k==='KeyC')camera();if(k==='KeyF'&&view===1)focusDials();if(k==='KeyR')dispatch(mission);if(k==='KeyL')finalApproach();if(k==='Escape'&&playing)pause(true)}keys[k]=1}
 onkeyup=e=>keys[e.code]=0;onblur=()=>{if(playing)pause(true);brakeHeld=false;pedal=0}
 stick.onpointerdown=e=>{stick.setPointerCapture(e.pointerId);stick.onpointermove(e)}
 stick.onpointermove=e=>{if(!stick.hasPointerCapture(e.pointerId))return;let r=stick.getBoundingClientRect();sx=clamp((e.clientX-r.x-57)/40,-1,1);sy=clamp((e.clientY-r.y-57)/40,-1,1);stick.firstChild.style.transform='translate('+sx*34+'px,'+sy*34+'px)'}
@@ -81,6 +81,7 @@ for(let dir of [-1,1]){
 function physics(dt){
  t+=dt;rumbling*=exp(-dt*1.35)
  if(dt<=0)return
+ if(wildPhysics(dt))return;
  if(landed){if(splashdown)taxiWater(dt);else rollout(dt);return}
  let k=(a,b)=>keys[a]||keys[b]||0
  let roll=clamp(k('ArrowRight','KeyD')-k('ArrowLeft','KeyA')+sx,-1,1)
@@ -92,7 +93,7 @@ function physics(dt){
  gearStep(dt)
  if(mission===5){navalStep(dt,roll,up,yaw);return}
  if(practice&&(up||roll||yaw||powerInput)){practice=false;message('Manual control')}
- let pos=plane.position,cruise=sonic?230:fast?119:54
+ let pos=plane.position,cruise=specs[chosenPlane-6]?.[3]||(sonic?230:fast?119:54)
  if(practice){
   spd=vFinal[chosenPlane];heading=bank=slip=0;thrust=throttle
   flaps=sonic?0:30;flapStep=sonic?0:3
@@ -110,7 +111,7 @@ function physics(dt){
   let densityRatio=exp(-Math.max(0,pos.y)/9600),q=densityRatio*(spd/cruise)**2
   let authority=clamp(sqrt(q)*1.45,.2,1.12)
   let airflow=clamp(1-abs(slip)*.5-(stalled?.39:0),.42,1)
-  let inertia=chosenPlane===5?1.16:sonic?.51:fast?.8:1
+  let inertia=chosenPlane===11?.43:chosenPlane===7?1.36:chosenPlane===5?1.16:sonic?.51:fast?.8:1
   let gustLift=windGust*(sin(t*1.6)+.3*cos(t*4.13))*clamp(pos.y/35)
 
   let smooth=(a,b,rate)=>mix(a,b,1-exp(-dt*rate))
@@ -140,6 +141,7 @@ function physics(dt){
   }
   // Lift vector and pitching moment: stick pressure commands rotation, trim biases equilibrium.
   if(chosenPlane===3)dragAccel+=.32*q
+  engineAccel*=powerFactor();if(chosenPlane===12)dragAccel*=.48;
   let limit=chosenPlane===5?7:sonic?2.5:fast?3.1:3.8
   lift=clamp(lift,-1.6*9.81,limit*9.81)
   loadG=lift/9.81
@@ -164,7 +166,7 @@ function physics(dt){
   gamma=clamp(gamma+dt*(lift*cos(bank)-9.81*cos(gamma))/spd,-1.25,1.25)
   yawRate=smooth(yawRate,(failedEngine&&mission===3?-.009:0)+slip*.78-.019*aileron*authority,5*inertia)
   heading+=dt*(lift*sin(bank)/Math.max(12,spd*cos(gamma))+yawRate)
-  spd=clamp(spd+dt*(engineAccel-dragAccel-9.81*sin(gamma)),9,sonic?(chosenPlane===5?2.66:2.04)*spd/mach():fast?230:104)
+  spd=clamp(spd+dt*(engineAccel-dragAccel-9.81*sin(gamma)),9,sonic?(chosenPlane===9?3.35:chosenPlane===5?2.66:2.04)*spd/mach():fast?230:104)
   // Damped short-final response. Throttle changes flight path, stick changes AoA.
   if(approaching&&abs(bank)<.46&&spd>vFinal[chosenPlane]*.65&&t-climbTime>13){
    let ref=vFinal[chosenPlane],flare=clamp(1-groundClearance/(fast?10:6))
@@ -181,7 +183,7 @@ function physics(dt){
  }
  let track=heading-slip
  pos.x+=dt*(sin(track)*spd*cos(gamma)+windNow*.514);pos.z-=dt*cos(track)*spd*cos(gamma);pos.y+=dt*vertical
- if(sonic&&pos.y>18500){pos.y=18500;gamma=Math.min(0,gamma)}
+ if(sonic&&pos.y>(chosenPlane===9?25000:18500)){pos.y=chosenPlane===9?25000:18500;gamma=Math.min(0,gamma)}
  if(monitor(dt)){missionStep();return}
  missionStep()
  if(!sonic&&Math.max(abs(pos.x),abs(pos.z))>5600){if(mission){finishMission(false,"Left the mission area");return}reset();message('Edge of flight area · Back at the coast')}
@@ -217,22 +219,22 @@ function frame(now){
  if(atHome&&menuRendered&&menuIndex===$('hangar').value){last=now;requestAnimationFrame(frame);return}
  menuRendered=atHome;menuIndex=$('hangar').value
  if(!atHome&&playing&&selectedQuality==='auto')adaptQuality(now-last);let dt=Math.min(.16,(now-last)*.001);last=now;let seconds=now*.001
-if(atHome){bank=-.175;plane.position.set(-326,210,-176);pitch=.025;heading=0;}if(playing){if(!drag){look*=exp(-dt*1.45);tilt*=exp(-dt*2)}let steps=Math.max(1,Math.ceil(dt*100));for(let i=0;i<steps&&playing;i++)physics(dt/steps)}
+if(atHome){bank=careerMode?0:-.175;plane.position.set(-326,210,-176);pitch=.025;heading=0;}if(playing&&!replaying){if(!drag){look*=exp(-dt*1.45);tilt*=exp(-dt*2)}let steps=Math.max(1,Math.ceil(dt*100));for(let i=0;i<steps&&playing;i++)physics(dt/steps)}
 atmosphereStep();supersonic();coastalActivity();extraFlight();deckFrame();gearFrame();islandLife(dt);if(audio)engine()
-for(let pivot of rudderPivots)pivot.rotation.y=rudder*.52;moveSurfaces();plane.rotation.set(pitch,-heading,-bank,'YXZ');prop.rotation.z=seconds*57;strobe.visible=seconds%1.4<.17
+for(let pivot of rudderPivots)pivot.rotation.y=rudder*.52;moveSurfaces();plane.rotation.set(pitch,-heading,-bank,'YXZ');prop.rotation.z=cold?0:seconds*57;strobe.visible=seconds%1.4<.17
 plane.visible=!crash&&view!==1
 let scale=(sonic?1.55:fast?1.44:1)*Math.max(1,1.44/cam.aspect)*(view===2?2:1),angle=heading+look,elev=.27+tilt-pitch*.82
 cam.position.copy(plane.position)
 if(view===1){cam.rotation.set(pitch-.136,-heading,-bank,'YXZ')}
 else{cam.position.addScaledVector(V(-sin(angle)*cos(elev),sin(elev),cos(angle)*cos(elev)),scale*16.6);cam.rotation.set(-elev+.112,-angle,-bank*.18,'YXZ')}
 cabinCamera(now,dt);deckShake();groundShake();
-if(atHome)previewCamera();trackShadow();sceneryStep(dt);navigation(dt)
-if(crash)burn(dt);sky.position.copy(cam.position);water.position.x=cam.position.x;water.position.z=cam.position.z;beam.rotation.y=seconds*.88;U.tm.value=seconds
+if(atHome)previewCamera();wildFrame(dt,seconds);trackShadow();sceneryStep(dt);navigation(dt)
+if(crash&&!replaying)burn(dt);sky.position.copy(cam.position);water.position.x=cam.position.x;water.position.z=cam.position.z;beam.rotation.y=seconds*.88;U.tm.value=seconds
 rain.visible=weather>=3&&cam.position.y<U.base.value+275;if(rain.visible){rain.position.copy(cam.position);rain.rotation.z=weather===4?-.52:0;let a=rainGeo.attributes.position;for(let i=0;i<a.count;i+=2){let y=a.getY(i)-dt*(weather===4?54:34);if(y< -35)y+=70;a.setY(i,y);a.setY(i+1,y+.86)}a.needsUpdate=true}
 let q=cam.position,high=clamp((q.y-U.base.value)/(225+U.cloud.value*160))
 let density=clamp((.09+U.cloud.value*.40)*sin(PI*high))
 scene.fog.density=U.fog.value*.73+.007*density
 if(now-prev>120){hud();prev=now}effects(seconds,dt);renderClouds();glazingStep(dt);renderer.render(scene,cam);if(atHome)$('boot').classList.add('ready');requestAnimationFrame(frame)}
-audioIcon();setupDispatch();setupRelease();hud();requestAnimationFrame(frame)
+setupWild();audioIcon();setupDispatch();setupRelease();hud();requestAnimationFrame(frame)
 
 $('com').onclick=requestTower;addEventListener('resize',()=>menuRendered=false)

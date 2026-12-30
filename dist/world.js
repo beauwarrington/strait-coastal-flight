@@ -57,6 +57,16 @@ if(x< -1820){
  h=mix(h,ravine,clamp((1150-abs(x+3200))/380)*clamp((z+2010)/550))
  h=mix(h,-140,clamp((-z-1510)/630)*clamp((-x-1820)/590))
 }
+if(x> -1670&&x< -650&&abs(z-1080)<170){
+ let line=1080+30*sin((x+1580)*.0156)
+ let bed=248-.085*(x+1580)-182*clamp((x+1240)/24)-.18*Math.max(0,x+1216)
+ h=mix(h,bed,clamp(Math.min((x+1670)/90,(-650-x)/80,(125-abs(z-line))/90)))
+}
+// Caldera, high alpine landing shelf and southern outpost.
+let r=hypot(x-3400,z-2180)
+if(r<860)h=Math.max(h,510-abs(r-104)*.84+55*(f-.5))
+if(abs(x+1950)<410&&abs(z-1200)<780)h=mix(h,455,clamp(Math.min((410-abs(x+1950))/285,(780-abs(z-1200))/280)))
+if(abs(x-1110)<540&&abs(z-2860)<520)h=Math.max(h,8-Math.max(0,abs(x-1110)-112,abs(z-2860)-315)*.53)
 return Math.max(-160,h)*clamp((5750-Math.max(abs(x),abs(z)))/700)-70*clamp((5300-Math.max(0,10600-Math.max(abs(x),abs(z))))/400)}
 // Seamless fractal noise for the small turbulent edges of cloud banks.
 let vaporData=new Uint8Array(512*512)
@@ -262,6 +272,12 @@ c+=(1.-day)*(1.-b*.85)*(step(.997,n(floor(d.xy*810.)))*.6+vec3(.68,.82,1.)*(.23*
 vec3 overcast=clouds(mix(c,horizon()*.83,cloud*.23),p-cameraPosition);
 float front=fb(d.xz/(v+.18)*3.+tm*.029);
 overcast=mix(overcast,vec3(.051,.079,.112)*(.53+front)+overcast*vec3(.35,.39,.45),storm);
+float az=atan(d.x,-d.z);
+float fold=.29+.082*sin(az*6.+tm*.13)+.035*sin(az*16.-tm*.26);
+float wave=exp(-abs(d.y-fold)*11.)*smoothstep(.02,.19,d.y)*(.38+.62*texture2D(vapor,vec2(az*.52+tm*.008,.21)).r);
+overcast+=mix(vec3(.03,.91,.56),vec3(.45,.18,.79),smoothstep(fold,fold+.12,d.y))*wave*(1.-day)*(1.-cloud);
+float orbit=smoothstep(9500.,24500.,cameraPosition.y);
+overcast=mix(overcast,mix(vec3(.16,.55,.96),vec3(.004,.009,.039),smoothstep(-.16,.14,d.y+.042*d.x*d.x)),orbit*smoothstep(-.21,-.13,d.y));
 gl_FragColor=vec4(overcast+flashSky*vec3(.57,.71,1.)*(.19+1.3*pow(max(dot(d,boltDir),0.),9.)),1.);}`)
 sky.renderOrder=8
 // Nonuniform grid keeps short waves resolved near the aircraft.
@@ -396,7 +412,7 @@ terrain(11600,724,0,0);terrain(495,145,247,200)
  let o=new T.Object3D(),count=0
  for(let i=0;i<110000&&count<6200;i++){
  let x=rand()*6800-3100,z=rand()*6700-3400
- if(settled(x,z)||abs(x)<180&&abs(z+1050)<850||abs(x-766)<120&&abs(z+665)<165)continue
+ if(abs(x-1110)<95&&abs(z-2860)<335||abs(x+1950)<95&&abs(z-1200)<325||hypot(x-3400,z-2180)<160||settled(x,z)||abs(x)<180&&abs(z+1050)<850||abs(x-766)<120&&abs(z+665)<165)continue
  let y=surfaceY(groundMeshes[0],x,z)
  if(y<-.6||y>12||noise(x/52,z/52)<.45)continue
  let r=.48+rand()**2*4.1;o.position.set(x,y-.29*r,z);o.scale.set(r,r*(.46+.6*rand()),r*(.72+rand()));o.rotation.set(rand(),rand()*6,rand());o.updateMatrix()
@@ -417,7 +433,7 @@ for(let i=0;i<430000;i++){
 let x=rand()*9300-4800,z=rand()*9120-4690
 if(i<169000){x=rand()*5000-2450;z=rand()*5400-3000}
 if(i<1550){x=247+rand()*320-160;z=200+rand()*330-165}
-if(settled(x,z)||abs(x)<175&&abs(z+1050)<950||abs(x-777)<100&&abs(z+665)<165||hypot(x-247,z-200)<33)continue
+if(abs(x-1110)<95&&abs(z-2860)<335||abs(x+1950)<95&&abs(z-1200)<325||hypot(x-3400,z-2180)<160||settled(x,z)||abs(x)<175&&abs(z+1050)<950||abs(x-777)<100&&abs(z+665)<165||hypot(x-247,z-200)<33)continue
 let g=groundMeshes[0],local=groundMeshes[1]
 let y=Math.max(surfaceY(g,x,z),surfaceY(local,x,z))
 if(y<6||y>595||noise(x/170,z/170)+noise(x/42,z/42)*.35<.43+(y/730)**3)continue
