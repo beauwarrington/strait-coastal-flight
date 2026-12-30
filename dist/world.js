@@ -107,10 +107,28 @@ vaporData[i+j*512]=v}
 let vapor=new T.DataTexture(vaporData,512,512,T.RedFormat)
 vapor.magFilter=vapor.minFilter=T.LinearFilter;vapor.wrapS=vapor.wrapT=T.RepeatWrapping;vapor.needsUpdate=true
 const U={blastLight:{value:new T.Vector4()},airDrift:{value:new T.Vector2()},storm:{value:0},flashSky:{value:0},boltDir:{value:V()},strike:{value:new T.Vector3(0,0,-1)},base:{value:355},windSpeed:{value:6},vapor:{value:vapor},coast:{value:null},tower:{value:V()},sweep:{value:V()},tm:{value:0},sun:{value:V()},day:{value:1},dusk:{value:0},cloud:{value:.27},fog:{value:.00024},tex:{value:tex}}
+// Seamless signed gradients, ridged relief and fracture masks. Mips suppress distant shimmer.
+function reliefMap(){
+ const bytes=new Uint8Array(512*512*4)
+ for(let y=0;y<512;y++)for(let x=0;x<512;x++){
+  let sample=(a,b)=>vaporData[(a&511)+512*(b&511)]/255
+  let h=sample(x,y),u=sample(2*x+73,2*y),v=sample(4*y,4*x+91)
+  let i=4*(x+512*y)
+  bytes[i]=255*clamp(.5+2.8*(sample(x+1,y)-sample(x-1,y)))
+  bytes[i+1]=255*clamp(.5+2.8*(sample(x,y+1)-sample(x,y-1)))
+  bytes[i+2]=255*clamp(1.-abs(h+.31*(u-.5)-.5)*2.4)
+  bytes[i+3]=255*clamp(Math.min(abs(h+.12*v-.56)*24,abs(u+.15*v-.55)*33))
+ }
+ const map=new T.DataTexture(bytes,512,512)
+ map.wrapS=map.wrapT=T.RepeatWrapping;map.generateMipmaps=true
+ map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipmapLinearFilter
+ map.needsUpdate=true;return map
+}
+U.reliefMap={value:reliefMap()}
 const commonSource=`
 uniform vec2 airDrift;uniform float tm,day,dusk,cloud,fog,storm,flashSky;uniform vec3 boltDir;
 uniform vec3 sun;
-uniform sampler2D tex,coast,vapor;
+uniform sampler2D tex,coast,vapor,reliefMap;
 uniform float base,windSpeed;
 uniform vec3 tower,sweep;
 float ground(vec2 x){return texture2D(coast,(x/11600.+.5)*(724./725.)+.5/725.).r*1020.-170.;}
@@ -355,6 +373,13 @@ vec2 ribbons=vec2(texture2D(vapor,chop*vec2(.002,.012)+tm*.003).r,
 slopes+=(facets*.32*smallScale+ribbons*.145/(1.+dist*.0012))*(.67+.49*strength);
 vec2 micro=vec2(n(rip)-n(rip+vec2(.23,0)),n(rip)-n(rip+vec2(0,.22)));
 slopes+=detail*vec2(.48,.81)*(.64+strength)/(1.+dist*.0026)+micro*.32*smallScale/(1.+dist*.006);
+// Independently advected wave trains, downwind spindrift and crosswind ripples.
+vec2 driftUV=vec2(-.003,-.009)*tm*(.69+.048*windSpeed);
+vec4 swellA=texture2D(reliefMap,chop*vec2(.0018,.0051)+driftUV);
+vec4 swellB=texture2D(reliefMap,p.xz*vec2(.006,.013)+driftUV.yx*1.9);
+vec4 swellC=texture2D(reliefMap,chop.yx*vec2(.031,.058)-driftUV*3.1);
+float gust=.54+.78*texture2D(vapor,p.xz*.00063+driftUV*.27).r;
+slopes+=(mat2(.72,.69,-.69,.72)*(swellA.rg-.5)*.38+(swellB.rg-.5)*.22+(swellC.gr-.5)*.12)*gust*(.51+.72*strength);
 float age=max(0.,strike.z),rad=length(p.xz-strike.xy);
 float ring=exp(-abs(rad-8.*age)/(1.2+.64*age))*exp(-age*.29)*step(0.,strike.z);
 slopes+=normalize(p.xz-strike.xy+vec2(.001))*.34*ring*sin(rad*2.-age*16.);
@@ -363,10 +388,13 @@ vec3 r=reflect(d,N);
 float sp=max(dot(r,sun),0.),fr=pow(1.-clamp(dot(N,-d),0.,1.),3.7);
 float occ=shade(p);
 float bank=texture2D(vapor,p.xz*.00029).r;
-vec3 deep=mix(vec3(.009,.111,.22),vec3(.018,.303,.405),bank);
-vec3 c=mix(deep,vec3(.075,.779,.723),pow(shoal,.78)*.93)*(.91+.18*w);
+vec3 deep=mix(vec3(.008,.072,.15),vec3(.016,.223,.322),bank);
+vec3 c=mix(deep,vec3(.082,.608,.565),pow(shoal,1.26)*.86)*(.91+.18*w);
 float reef=texture2D(vapor,p.xz*.0025+ribbons*.06).r;
-c*=1.+shoal*(reef-.47)*.66;
+vec4 bottom=texture2D(reliefMap,p.xz*.0047+slopes*.012);
+c*=1.+shoal*((reef-.47)*.86+.5*(bottom.b-.55));
+c+=vec3(.29,.31,.18)*pow(shoal,2.3)*smoothstep(.43,.74,reef+.24*(bottom.b-.5));
+c+=vec3(.13,.21,.154)*(1.-swellB.a*swellC.a)*shoal*shoal;
 c+=vec3(.08,.13,.10)*pow(shoal,2.)*smoothstep(.35,.75,reef);
 vec3 skyLight=mix(mix(vec3(.64,.78,.895),horizon(),.26+.74*pow(max(0.,dot(r,sun)),5.)),vec3(.13,.35,.55),smoothstep(.02,.72,r.y));
 // Project the reflected view ray through moving clouds and the coastal height field.
@@ -396,14 +424,18 @@ c+=vec3(1.,.91,.74)*glitter*lace*1.4;
 c*=1.+.19*ribbons.x+.11*ribbons.y;
 float froth=texture2D(vapor,p.xz*.012-vec2(.012,.028)*tm).r;
 float ridge=sea.x*.65+.19*sin(dot(p.xz,vec2(.067,.66))-tm*2.57+w*3.)+.8*(w-.5)+.38*(froth-.5);
-float cap=smoothstep(.86-.125*strength,1.09-.125*strength,ridge)*smoothstep(.39,.71,froth)*smoothstep(.25,1.3,strength);
+float crest=ridge+.37*(swellA.b-.48)+.23*(gust-.8);
+float cap=smoothstep(.72-.11*strength,.96-.11*strength,crest)*smoothstep(.31,.65,froth+.14*(swellB.b-.5))*smoothstep(.12,.94,strength);
+cap*=.68+.59*(1.-swellB.a)+.22*lace;
 c=mix(c,vec3(.73,.87,.89),clamp(cap*(.52+.82*lace),0.,1.)*(1.-smoothstep(390.,1650.,dist)));
 c*=cloudShadow(p);
-float surf=sin(.75*depth+tm*1.32+w*1.24+reef*4.);
+float surf=sin(.56*depth+tm*1.32+w*1.24+reef*6.+1.7*swellA.b);
+float wash=smoothstep(.54,.96,surf)*smoothstep(.24,.62,froth+.2*swellB.b)*exp(-depth*.075);
+c=mix(c,vec3(.812,.91,.92),wash*(.38+.54*(1.-swellC.a*swellB.a)));
 float fringe=smoothstep(.46,.78,froth+.19*breaker+.09*surf)*exp(-depth*.056);
 c+=vec3(.12,.22,.20)*fringe;
 float wake=step(0.,strike.z)*exp(-age*.28)*(ring*1.5+1.15*(1.-smoothstep(age*3.,age*7.+4.,rad)));
-float foam=(.49+smoothstep(.18,.96,surf)*.76)*exp(-depth*.122)+wake;
+float foam=(.32+smoothstep(.18,.96,surf)*.68)*exp(-depth*.145)+wake;
 c=mix(c,vec3(.82,.95,.975),clamp(foam*smoothstep(.18,.73,froth+.25*w)*(.51+.7*lace),0.,1.));
 vec3 lampDir=normalize(tower-p);
 float glint=pow(max(0.,dot(r,lampDir)),120.)*exp(-length(tower-p)*.0017);
@@ -475,7 +507,25 @@ for(int k=0;k<4;k++){
 }
 float ao=.68+.32*exp(-cavities*.017);
 float bump=(strata-.5)*.22*(.3+rockFace);
-vec3 fn=normalize(N+vec3(bump,0.,(grain-.5)*.16));
+// Blend projections in world space to preserve detail even on sheer rock walls.
+vec3 axis=pow(abs(N),vec3(4.));axis/=dot(axis,vec3(1.));
+vec3 rp=p*.0019;rp.y=rp.y*1.48+.21*rp.x-.17*rp.z+.027*seams;
+vec4 yz=texture2D(reliefMap,rp.zy),xz=texture2D(reliefMap,rp.xz),xy=texture2D(reliefMap,rp.xy);
+vec4 macro=yz*axis.x+xz*axis.y+xy*axis.z;
+vec4 scree=texture2D(reliefMap,stone*.014);
+vec3 grad=vec3(0.,yz.g-.5,yz.r-.5)*axis.x+vec3(xz.r-.5,0.,xz.g-.5)*axis.y+vec3(xy.r-.5,xy.g-.5,0.)*axis.z;
+float cliff=smoothstep(.16,.57,1.-N.y);
+float inland=smoothstep(5.,28.,h)*(1.-smoothstep(0.,.9,length(thermal)));
+float ice=smoothstep(537.,661.,h+145.*N.y+116.*(macro.b-.5)+84.*(seams-.5)-74.*cliff);
+float ravine=1.-smoothstep(.28,.72,macro.b);
+vec3 granite=mix(vec3(.179,.201,.23),vec3(.59,.537,.448),.6*seams+.4*a);
+granite*=.73+.46*macro.b+.26*(scree.b-.5);
+c=mix(c,granite,cliff*inland*.8*smoothstep(775.,1020.,radius));
+c=mix(c,vec3(.81,.881,.948)*(.86+.19*macro.b),ice*smoothstep(750.,990.,radius));
+c*=1.+inland*(.14+.86*cliff)*(.48*(macro.a-.89)+.28*(scree.a-.89)-.18*ravine+.18*(scree.b-.58));
+grad+=vec3(scree.r-.5,scree.g-.5,scree.r-.5)*(.24+.29*closeDetail);
+vec3 fn=normalize(N-(grad-N*dot(grad,N))*(.21+.96*cliff)*inland+vec3(bump,0.,(grain-.5)*.16));
+
 float diffuse=max(0.,dot(fn,sun));
 vec3 skylight=mix(vec3(.26,.327,.43),vec3(.51,.603,.685),max(0.,N.y));
 c*=ao*(skylight+diffuse*lightColor()*1.04*shade(p));
@@ -560,29 +610,72 @@ for(let ix=-1;ix<=1;ix++)for(let iz=-1;iz<=1;iz++){
 let key=floor(x/640)+','+floor(z/640)
 if(!woodland.has(key))woodland.set(key,[])
 woodland.get(key).push(x,y-h*.085,z,h,rand(),rand());treeCount++}
-// Two intersecting branch profiles per fir, with a tapered trunk and ragged boughs.
+// Four independent conifer profiles. Bake branchlets once, filter down to canopy scale.
+function firAtlas(){
+ const canvas=document.createElement('canvas')
+ canvas.width=1536;canvas.height=640
+ const ctx=canvas.getContext('2d')
+ let seed=778
+ const rnd=()=>((seed=seed*16807%2147483647)/2147483647)
+ function stroke(x,y,X,Y,w,v){
+   ctx.strokeStyle='rgb('+v+','+v+','+v+')';ctx.lineWidth=w
+   ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(X,Y);ctx.stroke()
+ }
+ ctx.lineCap='round'
+ for(let k=0;k<4;k++){
+  let center=k*384+192
+  stroke(center,635,center,210,11,65);stroke(center,400,center,8,5,100)
+  for(let i=0;i<195;i++){
+   let t=(i+rnd())/195,y=540-t*527,angle=i*2.4+rnd()*.4
+   let r=171*(1-t)**(.67+.12*k)*(.54+.42*rnd())+3
+   let x=r*cos(angle),drop=r*(.14+.25*rnd()-.31*t)+5
+   let v=floor(94+65*t+43*sin(angle)+39*rnd())
+   for(let j=0;j<26;j++){
+    let f=j/26,X=center+x*f,Y=y+drop*f*(1.62-.84*f)+sin(f*13+i)*2
+    let len=(.09+.16*rnd())*r*(1-.65*f)+3
+    stroke(X,Y,center+x*(f+.05),Y+drop*.044,4,v)
+    for(let u=0;u<5;u++){
+     let dx=(rnd()-.39)*len*Math.sign(x),dy=(rnd()-.48-t*.25)*len*1.6
+     stroke(X,Y,X+dx,Y+dy,1.5+rnd()*2,Math.min(255,v+floor(53*rnd()-12)))
+    }
+   }
+  }
+ }
+ let map=new T.CanvasTexture(canvas);map.anisotropy=4;return map
+}
+U.branches={value:firAtlas()}
 let fir=new T.BufferGeometry(),vtx=[],texCoords=[],index=[]
-for(let j=0;j<2;j++){
-for(let i=0;i<4;i++){
-vtx.push(j?0:(i%2-.5),floor(i/2),j?(i%2-.5):0)
-texCoords.push(i%2,floor(i/2))}
-let b=4*j;index.push(b,b+1,b+2,b+2,b+1,b+3)}
+for(let j=0;j<3;j++){
+ let a=j*PI/3
+ for(let i=0;i<4;i++){
+  let t=floor(i/2),s=i%2-.5,offset=(1-t)*.036*(j===1?-1:1)
+  vtx.push(s*cos(a)-offset*sin(a),t,s*sin(a)+offset*cos(a))
+  texCoords.push(i%2+j*2,t)
+ }
+ let b=4*j;index.push(b,b+1,b+2,b+2,b+1,b+3)
+}
 fir.setAttribute('position',new T.Float32BufferAttribute(vtx,3));fir.setAttribute('uv',new T.Float32BufferAttribute(texCoords,2));fir.setIndex(index)
 let needles=new T.ShaderMaterial({uniforms:U,side:T.DoubleSide,vertexShader:`
-varying vec3 p;varying vec2 st;varying vec3 pine;
+uniform float tm,windSpeed;uniform vec3 sun;
+varying vec3 p,pine;varying vec2 st;varying float branchSun;
 void main(){
-st=uv;pine=instanceColor;
+float panel=floor(uv.x*.5);
+float tile=mod(panel+floor(instanceColor.b*104.),4.);
+st=vec2((tile+uv.x-panel*2.)*.25,uv.y);
+pine=instanceColor;
 p=(instanceMatrix*vec4(position,1.)).xyz;
+vec3 root=instanceMatrix[3].xyz;
+branchSun=dot(normalize(vec3(p.x-root.x,.98,p.z-root.z)),sun);
+p.xz+=vec2(1.,.38)*uv.y*uv.y*(.04+.014*windSpeed)*sin(tm*1.74+dot(root.xz,vec2(.097,.041)));
 gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
-fragmentShader:common+`uniform vec4 blastLight;varying vec2 st;varying vec3 pine;
+fragmentShader:common+`uniform sampler2D branches;uniform vec4 blastLight;
+varying vec3 pine;varying vec2 st;varying float branchSun;
 void main(){
-float h=st.y,side=abs(st.x-.5)*2.;
-float twig=n(st*vec2(12.,60.)+pine.x*81.);
-float skirt=fract(h*6.+side*.45+twig*.21);
-float width=(1.-h)*(.66+.48*(1.-skirt)+.26*twig);
-if(side>width||h<.18&&side>.068)discard;
-float lit=.62+.51*h+.14*(1.-skirt)+.23*twig+.25*(st.x-.5)*sun.x;
-vec3 c=h<.18?vec3(.23,.15,.092):pine*lit;
+vec4 leaf=texture2D(branches,st);
+if(leaf.a<.34)discard;
+float light=.46+.48*st.y+.49*max(0.,branchSun);
+vec3 c=mix(vec3(.23,.156,.096),pine,smoothstep(.126,.22,st.y))*light*(.49+1.08*leaf.r);
+c+=vec3(.13,.115,.036)*pow(leaf.r,3.)*max(0.,branchSun);
 vec3 firelight=vec3(1.,.365,.059)*blastLight.w*exp(-length(p-blastLight.xyz)*.053);
 gl_FragColor=vec4(clouds(haze(firelight+c*(1.-.53*storm+flashSky)*cloudShadow(p)*lightColor()*(.18+.88*day),p-cameraPosition),p-cameraPosition),1.);
 }`})
@@ -591,8 +684,8 @@ for(let batch of woodland.values()){
 let trees=new T.InstancedMesh(fir,needles,batch.length/6)
 for(let j=0;j<batch.length;j+=6){
 let x=batch[j],y=batch[j+1],z=batch[j+2],h=batch[j+3],r=batch[j+4],b=batch[j+5]
-obj.position.set(x,y,z);obj.scale.set(h*(.43+r*.23),h,h*(.43+r*.23));obj.rotation.y=b*PI;obj.updateMatrix()
-trees.setMatrixAt(j/6,obj.matrix);trees.setColorAt(j/6,new T.Color(.034+r*.137,.116+r*.205,.077+b*.085))}
+obj.position.set(x,y,z);obj.scale.set(h*(.39+r*.25),h,h*(.39+r*.25));obj.rotation.y=b*PI;obj.updateMatrix()
+trees.setMatrixAt(j/6,obj.matrix);trees.setColorAt(j/6,new T.Color(.054+r*.179,.169+r*.204,.101+b*.124))}
 trees.computeBoundingSphere();scene.add(trees)}
 woodland.clear();canopyMap.needsUpdate=true
 function group(parent,x=0,y=0,z=0){let g=new T.Group;parent.add(g);g.position.set(x,y,z);return g}
